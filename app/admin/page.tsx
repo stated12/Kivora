@@ -1,0 +1,11 @@
+import Link from "next/link";
+import { db } from "@/lib/db";
+export const dynamic = "force-dynamic";
+export default async function Page() {
+  const c = async (t: string, f?: (q: any) => any) => { let q = db().from(t).select("id", { count: "exact", head: true }); if (f) q = f(q); const { count } = await q; return count || 0; };
+  const [cands, emp, ag, pendingOrg, live, review, apps, reports, joined] = await Promise.all([
+    db().from("candidates").select("user_id", { count: "exact", head: true }).then((r: any) => r.count || 0), c("organisations", (q) => q.eq("kind", "employer")), c("organisations", (q) => q.eq("kind", "agency")), c("organisations", (q) => q.eq("verification_status", "pending")),
+    c("jobs", (q) => q.eq("status", "published")), c("jobs", (q) => q.eq("status", "submitted")), c("applications"), c("job_reports", (q) => q.eq("status", "open")), c("applications", (q) => q.eq("status", "joined"))]);
+  const T: [string, number, string?][] = [["Candidate profiles", cands], ["Employers", emp], ["Agencies", ag], ["Verification waiting", pendingOrg, "/admin/orgs"], ["Live jobs", live], ["Jobs waiting for review", review, "/admin/jobs"], ["Applications", apps], ["Candidate-confirmed joined", joined], ["Open reports", reports, "/admin/jobs"]];
+  return (<div><h1 className="text-3xl">Overview</h1><p className="mt-1 text-sm text-muted">Every number is counted from real records. Nothing is estimated or seeded.</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{T.map(([l, n, h]) => <div key={l} className="card p-4"><p className="label">{l}</p><p className="text-3xl font-extrabold">{n}</p>{h && <Link href={h} className="text-sm font-bold underline">Open</Link>}</div>)}</div></div>);
+}

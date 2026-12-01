@@ -1,0 +1,13 @@
+import Link from "next/link";
+import { getSetting } from "@/lib/jobs";
+import { rupees } from "@/lib/format";
+export const metadata = { title: "Pricing", description: "Free for candidates. Transparent employer and agency plans. No hidden charges, no automatic renewal." };
+export const dynamic = "force-dynamic";
+export default async function Page() {
+  const [plans, ag, em] = await Promise.all([getSetting<any[]>("plans", []), getSetting<any>("trial.agency", {}), getSetting<any>("trial.employer", {})]);
+  return (<div className="wrap py-10"><h1 className="text-4xl">Simple, honest pricing</h1><p className="mt-2 max-w-2xl text-muted">Candidates pay nothing, ever. Paying never buys a verification badge or a better organic ranking. Prices below are indicative and may change before launch.</p>
+    <div className="card mt-6 p-5"><h2 className="text-xl">Candidates: ₹0</h2><p className="text-sm text-muted">Search, browse, apply, message, receive interview invitations and track applications. No application fees. No sale of identifiable candidate data.</p></div>
+    <div className="mt-4 grid gap-4 md:grid-cols-2"><div className="card border-brand p-5"><p className="kicker">Recruiters and agencies</p><h2 className="mt-1 text-xl">Founding Recruiter Access Pass</h2><p className="mt-1 text-sm">{ag.enabled !== false ? `${ag.posts ?? 5} free job posts for ${ag.days ?? 15} days, all standard features, no card, no auto-renewal.` : "Not offered right now."}</p></div><div className="card p-5"><p className="kicker">Direct employers</p><h2 className="mt-1 text-xl">Introductory offer</h2><p className="mt-1 text-sm">{em.enabled !== false ? `${em.posts ?? 1} free job post for ${em.days ?? 15} days, plus the Starter plan.` : "Not offered right now."}</p></div></div>
+    <h2 className="mt-8 text-2xl">Employer plans</h2><div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">{plans.map((p: any) => <div key={p.id} className="card p-4"><h3 className="text-lg">{p.name}</h3><p className="mt-1 text-2xl font-extrabold">{p.price_paise == null ? "Custom" : rupees(p.price_paise)}</p><p className="text-xs text-muted">{p.period ? `per ${p.period}` : ""}</p><p className="mt-2 text-sm">{p.active_jobs ? `Up to ${p.active_jobs} active job${p.active_jobs > 1 ? "s" : ""}` : "Negotiated"}</p><p className="mt-1 text-xs text-muted">{p.note}</p></div>)}</div>
+    <p className="notice notice-info mt-6">Online purchase of paid plans is not live yet. It opens in the next stage, with Razorpay, taxes and invoices shown before you pay. Until then, only the free offers above are available. <Link href="/register" className="underline">Register free</Link>.</p></div>);
+}

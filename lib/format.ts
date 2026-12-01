@@ -1,0 +1,18 @@
+export const rupees = (paise: number | null | undefined) => "₹" + ((paise || 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: (paise || 0) % 100 ? 2 : 0, maximumFractionDigits: 2 });
+export const dateFmt = (d: string | Date | null | undefined) => d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+export const dayFmt = (d: string | Date | null | undefined) => d ? new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : "";
+export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+export const clean = (v: FormDataEntryValue | null, max = 200) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
+export const cleanLong = (v: FormDataEntryValue | null, max = 6000) => String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
+export const isPhone = (s: string) => /^(\+?91)?[6-9]\d{9}$/.test(s.replace(/[\s-]/g, ""));
+export const normPhone = (s: string) => s.replace(/[\s-]/g, "").replace(/^\+?91/, "");
+export const list = (v: FormDataEntryValue | null, max = 30) => String(v ?? "").split(/[,\n]/).map((s) => s.trim()).filter(Boolean).slice(0, max).map((s) => s.slice(0, 60));
+export const num = (v: FormDataEntryValue | null): number | null => { const s = String(v ?? "").trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) ? n : null; };
+export const toPaise = (v: FormDataEntryValue | null): number | null => { const n = num(v); return n == null || n < 0 ? null : Math.round(n * 100); };
+export const randomSuffix = () => Math.random().toString(36).slice(2, 7);
+export const EMP_TYPES: [string, string][] = [["full_time", "Full-time"], ["part_time", "Part-time"], ["contract", "Contract"], ["temporary", "Temporary"], ["freelance", "Freelance"], ["internship", "Internship"], ["apprenticeship", "Apprenticeship"]];
+export const WORK_MODES: [string, string][] = [["onsite", "On-site"], ["hybrid", "Hybrid"], ["remote", "Remote"]];
+export const PERIODS: [string, string][] = [["month", "per month"], ["year", "per year"], ["week", "per week"], ["day", "per day"], ["hour", "per hour"]];
+export const label = (pairs: [string, string][], v: string | null | undefined) => pairs.find((p) => p[0] === v)?.[1] || v || "";
+export const APP_STATUS: Record<string, string> = { applied: "Applied", under_review: "Under review", shortlisted: "Shortlisted", interview_scheduled: "Interview scheduled", interview_completed: "Interview completed", selected: "Selected", offer_made: "Offer made", offer_accepted: "Offer accepted", joined: "Joined", rejected: "Rejected", withdrawn: "Withdrawn", no_show: "No-show", offer_declined: "Offer declined" };
+export const AVAILABILITY: [string, string][] = [["active", "Actively looking"], ["open", "Open to opportunities"], ["interviewing", "Interviewing"], ["offer", "Offer received"], ["not_looking", "Not looking"], ["from_date", "Available from a date"]];

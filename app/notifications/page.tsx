@@ -1,0 +1,14 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/session";
+import { db } from "@/lib/db";
+import { markNotificationsRead } from "../actions";
+import { dateFmt } from "@/lib/format";
+export const metadata = { title: "Notifications" };
+export const dynamic = "force-dynamic";
+export default async function Page() {
+  const p = await requireUser("/notifications");
+  const { data } = await db().from("notifications").select("*").eq("user_id", p.id).order("created_at", { ascending: false }).limit(50);
+  const unread = (data || []).filter((n: any) => !n.read_at).length;
+  return (<div className="wrap max-w-2xl py-8"><div className="flex items-center justify-between"><h1 className="text-3xl">Notifications</h1>{unread > 0 && <form action={markNotificationsRead}><button className="btn btn-line btn-sm">Mark all read</button></form>}</div>
+    {(data || []).length ? <ul className="card mt-4 divide-y divide-line">{data!.map((n: any) => <li key={n.id} className={`p-3 ${n.read_at ? "" : "bg-warn-soft/40"}`}>{n.href ? <Link href={n.href} className="font-bold underline">{n.title}</Link> : <b>{n.title}</b>}{n.body && <p className="text-sm text-muted">{n.body}</p>}<p className="text-xs text-muted">{dateFmt(n.created_at)}</p></li>)}</ul> : <p className="card mt-4 p-8 text-center text-muted">No notifications yet.</p>}</div>);
+}

@@ -1,0 +1,260 @@
+-- KIVORA foundation. Run once in the Supabase SQL editor. All tables are prefixed kv_ so this can share a Supabase project with other apps.
+-- Everything is deny-by-default (RLS on). The app talks to the database from the server only, after checking permissions.
+create extension if not exists pgcrypto;
+do $$ begin create extension if not exists pg_trgm; exception when others then raise notice 'pg_trgm not available: %', sqlerrm; end $$;
+
+create table if not exists kv_settings (key text primary key, value jsonb not null, updated_at timestamptz not null default now());
+insert into kv_settings(key, value) values
+ ('trial.agency',   '{"enabled":true,"days":15,"posts":5}'),
+ ('trial.employer', '{"enabled":true,"days":15,"posts":1}'),
+ ('starter',        '{"employer_active_limit":1,"agency_active_limit":0}'),
+ ('moderation',     '{"require_verification":true,"require_job_review":false,"job_days":30}'),
+ ('plans',          '[{"id":"starter","name":"Starter","price_paise":0,"period":"","active_jobs":1,"note":"Basic job posting and applicant pipeline"},{"id":"single","name":"Single Job","price_paise":19900,"period":"30 days","active_jobs":1,"note":"One additional vacancy"},{"id":"growth","name":"Growth","price_paise":69900,"period":"month","active_jobs":5,"note":"Advanced filters, interviews, analytics"},{"id":"business","name":"Business","price_paise":149900,"period":"month","active_jobs":20,"note":"Team access, reporting, multi-role hiring"},{"id":"enterprise","name":"Enterprise","price_paise":null,"period":"","active_jobs":null,"note":"Multi-location, API and integrations"}]')
+on conflict (key) do nothing;
+
+create table if not exists kv_profiles (
+  id uuid primary key, email text, full_name text, phone text, role text not null default 'candidate' check (role in ('candidate','employer','agency','admin')),
+  created_at timestamptz not null default now());
+
+alter table kv_profiles add column if not exists email text;
+create index if not exists kv_profiles_email on kv_profiles(lower(email));
+
+create table if not exists kv_organisations (
+  id uuid primary key default gen_random_uuid(), kind text not null check (kind in ('employer','agency')),
+  name text not null, slug text not null unique, owner_id uuid not null,
+  about text, website text, logo_url text, city text, state text, country text not null default 'IN', address text, postal_code text,
+  registration_no text, identity_key text, contact_phone text,
+  verification_status text not null default 'unverified' check (verification_status in ('unverified','pending','verified','rejected')),
+  verification_note text, verification_doc text, verified_at timestamptz,
+  trial_started_at timestamptz not null default now(), trial_ends_at timestamptz, trial_posts_total int not null default 0, trial_posts_used int not null default 0,
+  created_at timestamptz not null default now(),
+  check (trial_posts_used >= 0 and trial_posts_used <= trial_posts_total));
+create unique index if not exists kv_org_identity on kv_organisations(identity_key) where identity_key is not null and trial_posts_total > 0;
+create table if not exists kv_org_members (org_id uuid not null references kv_organisations(id) on delete cascade, user_id uuid not null,
+  role text not null default 'recruiter' check (role in ('owner','admin','recruiter','hiring_manager')), created_at timestamptz not null default now(), primary key (org_id, user_id));
+create index if not exists kv_org_members_user on kv_org_members(user_id);
+
+create table if not exists kv_categories (id uuid primary key default gen_random_uuid(), slug text not null unique, name text not null, parent_id uuid references kv_categories(id),
+  regulated boolean not null default false, fields jsonb not null default '[]', sort int not null default 100, active boolean not null default true);
+
+create table if not exists kv_jobs (
+  id uuid primary key default gen_random_uuid(), org_id uuid not null references kv_organisations(id), posted_by uuid not null, slug text not null unique,
+  title text not null, category_id uuid references kv_categories(id), description text,
+  employment_type text check (employment_type in ('full_time','part_time','contract','temporary','freelance','internship','apprenticeship')),
+  work_mode text check (work_mode in ('onsite','remote','hybrid')), openings int not null default 1 check (openings > 0),
+  exp_min int, exp_max int, education text, skills text[] not null default '{}', desirable_skills text[] not null default '{}',
+  salary_min_paise bigint, salary_max_paise bigint, salary_period text check (salary_period in ('hour','day','week','month','year')), currency text not null default 'INR',
+  shifts text, workdays text, deadline date,
+  address text, locality text, city text, state text, country text not null default 'IN', postal_code text, lat double precision, lng double precision,
+  transport text, accommodation boolean not null default false, relocation_support boolean not null default false,
+  category_fields jsonb not null default '{}', client_name text, represents_client boolean not null default false,
+  status text not null default 'draft' check (status in ('draft','submitted','approved','published','paused','expired','closed','filled','rejected')),
+  consumed_at timestamptz, consumption_source text, published_at timestamptz, expires_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  search tsvector,
+  check (salary_max_paise is null or salary_min_paise is null or salary_max_paise >= salary_min_paise));
+create or replace function kv_jobs_search_fill() returns trigger language plpgsql as $$ begin
+  new.search := to_tsvector('simple', coalesce(new.title,'') || ' ' || coalesce(new.description,'') || ' ' || coalesce(new.locality,'') || ' ' || coalesce(new.city,'') || ' ' || coalesce(array_to_string(new.skills,' '),''));
+  return new; end $$;
+drop trigger if exists kv_jobs_search_t on kv_jobs;
+create trigger kv_jobs_search_t before insert or update on kv_jobs for each row execute function kv_jobs_search_fill();
+create index if not exists kv_jobs_status on kv_jobs(status, published_at desc);
+create index if not exists kv_jobs_org on kv_jobs(org_id);
+create index if not exists kv_jobs_city on kv_jobs(lower(city));
+create index if not exists kv_jobs_search on kv_jobs using gin(search);
+create table if not exists kv_job_questions (id uuid primary key default gen_random_uuid(), job_id uuid not null references kv_jobs(id) on delete cascade, question text not null,
+  kind text not null default 'text' check (kind in ('text','yesno','choice')), options text[] not null default '{}', required boolean not null default true, sort int not null default 0);
+
+create table if not exists kv_candidates (
+  user_id uuid primary key, headline text, summary text, current_city text, current_locality text, postal_code text, lat double precision, lng double precision,
+  max_commute_km int, relocation boolean not null default false, work_modes text[] not null default '{}', employment_types text[] not null default '{}', preferred_localities text[] not null default '{}',
+  expected_salary_paise bigint, salary_period text check (salary_period in ('hour','day','week','month','year')), languages text[] not null default '{}',
+  availability text not null default 'open' check (availability in ('active','open','interviewing','offer','not_looking','from_date')), available_from date, availability_confirmed_at timestamptz,
+  experience_years numeric, skills text[] not null default '{}', education jsonb not null default '[]', experience jsonb not null default '[]', certifications jsonb not null default '[]',
+  category_ids uuid[] not null default '{}', visible boolean not null default true, share_contact boolean not null default false, cv_path text, updated_at timestamptz not null default now());
+
+create table if not exists kv_applications (
+  id uuid primary key default gen_random_uuid(), job_id uuid not null references kv_jobs(id), candidate_id uuid not null,
+  status text not null default 'applied' check (status in ('applied','under_review','shortlisted','interview_scheduled','interview_completed','selected','offer_made','offer_accepted','joined','rejected','withdrawn','no_show','offer_declined')),
+  cover_note text, match_score int, match_detail jsonb, match_version text, internal_note text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  unique (job_id, candidate_id));
+create index if not exists kv_applications_cand on kv_applications(candidate_id);
+create table if not exists kv_application_answers (application_id uuid not null references kv_applications(id) on delete cascade, question_id uuid not null references kv_job_questions(id), answer text, primary key (application_id, question_id));
+create table if not exists kv_application_events (id bigserial primary key, application_id uuid not null references kv_applications(id), actor_id uuid, actor_role text, from_status text, to_status text not null, note text, created_at timestamptz not null default now());
+create index if not exists kv_app_events_app on kv_application_events(application_id);
+create or replace function kv_events_immutable() returns trigger language plpgsql as $$ begin raise exception 'application history is append-only'; end $$;
+drop trigger if exists kv_events_no_change on kv_application_events;
+create trigger kv_events_no_change before update or delete on kv_application_events for each row execute function kv_events_immutable();
+
+create table if not exists kv_saved_jobs (user_id uuid not null, job_id uuid not null references kv_jobs(id) on delete cascade, created_at timestamptz not null default now(), primary key (user_id, job_id));
+create table if not exists kv_notifications (id uuid primary key default gen_random_uuid(), user_id uuid not null, title text not null, body text, href text, read_at timestamptz, created_at timestamptz not null default now());
+create index if not exists kv_notif_user on kv_notifications(user_id, created_at desc);
+create table if not exists kv_consents (id bigserial primary key, user_id uuid not null, kind text not null, granted boolean not null, meta jsonb, created_at timestamptz not null default now());
+create table if not exists kv_usage_ledger (id bigserial primary key, org_id uuid not null, job_id uuid, source text not null, delta int not null, reason text, actor_id uuid, created_at timestamptz not null default now());
+create unique index if not exists kv_usage_one_publish on kv_usage_ledger(job_id) where reason = 'publish';
+create table if not exists kv_entitlements (id uuid primary key default gen_random_uuid(), org_id uuid not null references kv_organisations(id), kind text not null, quantity int not null check (quantity > 0), used int not null default 0, expires_at timestamptz, order_ref text unique, created_at timestamptz not null default now(), check (used <= quantity));
+create table if not exists kv_audit_logs (id bigserial primary key, actor_id uuid, action text not null, target text, detail jsonb, created_at timestamptz not null default now());
+create table if not exists kv_fraud_signals (id bigserial primary key, org_id uuid, kind text not null, detail jsonb, created_at timestamptz not null default now());
+create table if not exists kv_rate (key text primary key, hits int not null default 0, window_start timestamptz not null default now());
+create table if not exists kv_job_reports (id uuid primary key default gen_random_uuid(), job_id uuid not null references kv_jobs(id), reporter_id uuid, reason text not null, detail text, status text not null default 'open', created_at timestamptz not null default now());
+
+create or replace function kv_rate_hit(p_key text, p_window int, p_max int) returns boolean language plpgsql security definer set search_path = public as $$
+declare r kv_rate; begin
+  insert into kv_rate(key,hits,window_start) values (p_key,1,now()) on conflict (key) do update set hits = case when kv_rate.window_start < now() - make_interval(secs => p_window) then 1 else kv_rate.hits + 1 end,
+    window_start = case when kv_rate.window_start < now() - make_interval(secs => p_window) then now() else kv_rate.window_start end returning * into r;
+  return r.hits <= p_max; end $$;
+
+-- Registers an organisation and starts its introductory pass at the SERVER time of registration.
+create or replace function kv_register_org(p_user uuid, p_kind text, p_name text, p_slug text, p_city text, p_state text, p_reg_no text, p_phone text) returns uuid language plpgsql security definer set search_path = public as $$
+declare cfg jsonb; id uuid; ik text; grant_trial boolean := true; n int; d int;
+begin
+  if p_kind not in ('employer','agency') then raise exception 'bad kind'; end if;
+  select value into cfg from kv_settings where key = 'trial.' || p_kind;
+  ik := nullif(lower(regexp_replace(coalesce(p_reg_no,''), '[^a-zA-Z0-9]', '', 'g')), '');
+  if coalesce((cfg->>'enabled')::boolean, false) = false then grant_trial := false; end if;
+  if ik is not null and exists (select 1 from kv_organisations where identity_key = ik and trial_posts_total > 0) then grant_trial := false; end if;
+  n := case when grant_trial then coalesce((cfg->>'posts')::int, 0) else 0 end; d := coalesce((cfg->>'days')::int, 15);
+  insert into kv_organisations(kind, name, slug, owner_id, city, state, registration_no, identity_key, contact_phone, trial_started_at, trial_ends_at, trial_posts_total)
+    values (p_kind, p_name, p_slug, p_user, p_city, p_state, nullif(p_reg_no,''), case when grant_trial then ik else null end, p_phone, now(), case when grant_trial then now() + make_interval(days => d) else null end, n) returning kv_organisations.id into id;
+  insert into kv_org_members(org_id, user_id, role) values (id, p_user, 'owner');
+  update kv_profiles set role = p_kind where kv_profiles.id = p_user and role = 'candidate';
+  if not grant_trial and ik is not null then insert into kv_fraud_signals(org_id, kind, detail) values (id, 'duplicate_identity', jsonb_build_object('identity_key', ik)); end if;
+  return id;
+end $$;
+
+-- Atomic publish. Locks the organisation row, so two people publishing at once can never both take the last post.
+-- Drafts, failures and rejections never consume. A job that already consumed (paused then resumed) is not charged again. Editing never calls this.
+create or replace function kv_publish_job(p_job uuid, p_user uuid, p_admin boolean default false) returns jsonb language plpgsql security definer set search_path = public as $$
+declare j kv_jobs; o kv_organisations; mod jsonb; src text; lim int; ent kv_entitlements; mem boolean; days int;
+begin
+  select * into j from kv_jobs where id = p_job;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+  select * into o from kv_organisations where id = j.org_id for update;
+  select * into j from kv_jobs where id = p_job for update;
+  if not p_admin then
+    select exists (select 1 from kv_org_members where org_id = j.org_id and user_id = p_user and role in ('owner','admin','recruiter','hiring_manager')) into mem;
+    if not mem then return jsonb_build_object('ok', false, 'error', 'forbidden'); end if;
+  end if;
+  if j.status = 'published' then return jsonb_build_object('ok', true, 'status', 'published', 'consumed', false); end if;
+  if j.status not in ('draft','submitted','approved','paused') then return jsonb_build_object('ok', false, 'error', 'bad_state'); end if;
+  if coalesce(trim(j.title),'') = '' or coalesce(trim(j.description),'') = '' or j.employment_type is null or j.work_mode is null or j.category_id is null
+     or (j.work_mode <> 'remote' and (coalesce(trim(j.city),'') = '' or coalesce(trim(j.address),'') = '')) then
+    return jsonb_build_object('ok', false, 'error', 'incomplete');
+  end if;
+  select value into mod from kv_settings where key = 'moderation';
+  if coalesce((mod->>'require_verification')::boolean, true) and o.verification_status <> 'verified' then return jsonb_build_object('ok', false, 'error', 'unverified'); end if;
+  days := coalesce((mod->>'job_days')::int, 30);
+  if j.consumed_at is not null then   -- resuming a paused vacancy: already paid for
+    update kv_jobs set status = 'published', updated_at = now() where id = j.id;
+    return jsonb_build_object('ok', true, 'status', 'published', 'consumed', false);
+  end if;
+  if coalesce((mod->>'require_job_review')::boolean, false) and j.status = 'draft' and not p_admin then
+    update kv_jobs set status = 'submitted', updated_at = now() where id = j.id;
+    return jsonb_build_object('ok', true, 'status', 'submitted', 'consumed', false);
+  end if;
+  if o.trial_ends_at is not null and now() <= o.trial_ends_at and o.trial_posts_used < o.trial_posts_total then
+    src := 'trial'; update kv_organisations set trial_posts_used = trial_posts_used + 1 where id = o.id;
+  else
+    select coalesce((value->>(o.kind || '_active_limit'))::int, 0) into lim from kv_settings where key = 'starter';
+    if (select count(*) from kv_jobs where org_id = o.id and consumption_source = 'starter' and status = 'published') < coalesce(lim, 0) then src := 'starter';
+    else
+      select * into ent from kv_entitlements where org_id = o.id and used < quantity and (expires_at is null or expires_at > now()) order by created_at limit 1 for update;
+      if found then src := 'purchased'; update kv_entitlements set used = used + 1 where id = ent.id;
+      else return jsonb_build_object('ok', false, 'error', 'no_entitlement'); end if;
+    end if;
+  end if;
+  update kv_jobs set status = 'published', published_at = now(), expires_at = now() + make_interval(days => days), consumed_at = now(), consumption_source = src, updated_at = now() where id = j.id;
+  insert into kv_usage_ledger(org_id, job_id, source, delta, reason, actor_id) values (o.id, j.id, src, -1, 'publish', p_user);
+  return jsonb_build_object('ok', true, 'status', 'published', 'consumed', true, 'source', src);
+end $$;
+
+-- Admin-only change to a trial. A reason is mandatory and the change is audited.
+create or replace function kv_adjust_trial(p_admin uuid, p_org uuid, p_add_posts int, p_add_days int, p_reason text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(trim(p_reason),'') = '' then raise exception 'reason required'; end if;
+  update kv_organisations set trial_posts_total = greatest(trial_posts_used, trial_posts_total + coalesce(p_add_posts,0)),
+    trial_ends_at = coalesce(trial_ends_at, now()) + make_interval(days => coalesce(p_add_days,0)) where id = p_org;
+  insert into kv_audit_logs(actor_id, action, target, detail) values (p_admin, 'trial_adjust', p_org::text, jsonb_build_object('posts', p_add_posts, 'days', p_add_days, 'reason', p_reason));
+end $$;
+
+-- Application status changes: validated transition, permitted actor, append-only history, all in one transaction.
+create or replace function kv_set_application_status(p_app uuid, p_actor uuid, p_to text, p_note text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare a kv_applications; j kv_jobs; is_cand boolean; is_org boolean; ok boolean := false; emp_to text[] := array['under_review','shortlisted','interview_scheduled','interview_completed','selected','offer_made','rejected','no_show'];
+begin
+  select * into a from kv_applications where id = p_app for update;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+  select * into j from kv_jobs where id = a.job_id;
+  is_cand := (a.candidate_id = p_actor);
+  is_org := exists (select 1 from kv_org_members where org_id = j.org_id and user_id = p_actor and role in ('owner','admin','recruiter','hiring_manager'));
+  if not (is_cand or is_org) then return jsonb_build_object('ok', false, 'error', 'forbidden'); end if;
+  if a.status = p_to then return jsonb_build_object('ok', true, 'unchanged', true); end if;
+  if is_org and p_to = any(emp_to) then
+    ok := case a.status
+      when 'applied' then p_to in ('under_review','shortlisted','rejected')
+      when 'under_review' then p_to in ('shortlisted','rejected')
+      when 'shortlisted' then p_to in ('interview_scheduled','rejected')
+      when 'interview_scheduled' then p_to in ('interview_completed','no_show','rejected')
+      when 'interview_completed' then p_to in ('selected','rejected')
+      when 'selected' then p_to in ('offer_made','rejected')
+      when 'offer_accepted' then p_to in ('no_show')
+      else false end;
+  elsif is_cand then
+    ok := (p_to = 'withdrawn' and a.status not in ('rejected','withdrawn','joined','no_show','offer_declined'))
+       or (p_to in ('offer_accepted','offer_declined') and a.status = 'offer_made')
+       or (p_to = 'joined' and a.status = 'offer_accepted');
+  end if;
+  if not ok then return jsonb_build_object('ok', false, 'error', 'bad_transition'); end if;
+  update kv_applications set status = p_to, updated_at = now() where id = a.id;
+  insert into kv_application_events(application_id, actor_id, actor_role, from_status, to_status, note) values (a.id, p_actor, case when is_cand then 'candidate' else 'employer' end, a.status, p_to, nullif(p_note,''));
+  return jsonb_build_object('ok', true, 'from', a.status, 'to', p_to, 'candidate_id', a.candidate_id, 'job_id', j.id, 'org_id', j.org_id, 'by', case when is_cand then 'candidate' else 'employer' end);
+end $$;
+
+-- Row level security. Everything is blocked by default; these let a signed-in person read only their own or their organisation's rows.
+create or replace function kv_is_member(p_org uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from kv_org_members where org_id = p_org and user_id = auth.uid()) $$;
+do $$ declare t text; begin
+  foreach t in array array['settings','profiles','organisations','org_members','categories','jobs','job_questions','candidates','applications','application_answers','application_events','saved_jobs','notifications','consents','usage_ledger','entitlements','audit_logs','fraud_signals','rate','job_reports'] loop
+    execute format('alter table kv_%s enable row level security', t); end loop; end $$;
+drop policy if exists kv_p_profiles on kv_profiles; create policy kv_p_profiles on kv_profiles for select to authenticated using (id = auth.uid());
+drop policy if exists kv_p_cand on kv_candidates; create policy kv_p_cand on kv_candidates for select to authenticated using (user_id = auth.uid());
+drop policy if exists kv_p_orgs on kv_organisations; create policy kv_p_orgs on kv_organisations for select to authenticated using (kv_is_member(id));
+drop policy if exists kv_p_members on kv_org_members; create policy kv_p_members on kv_org_members for select to authenticated using (user_id = auth.uid() or kv_is_member(org_id));
+drop policy if exists kv_p_cats on kv_categories; create policy kv_p_cats on kv_categories for select to anon, authenticated using (active);
+drop policy if exists kv_p_jobs on kv_jobs; create policy kv_p_jobs on kv_jobs for select to anon, authenticated using (status = 'published' or kv_is_member(org_id));
+drop policy if exists kv_p_jq on kv_job_questions; create policy kv_p_jq on kv_job_questions for select to anon, authenticated using (exists (select 1 from kv_jobs j where j.id = job_id and (j.status = 'published' or kv_is_member(j.org_id))));
+drop policy if exists kv_p_apps on kv_applications; create policy kv_p_apps on kv_applications for select to authenticated using (candidate_id = auth.uid() or exists (select 1 from kv_jobs j where j.id = job_id and kv_is_member(j.org_id)));
+drop policy if exists kv_p_ans on kv_application_answers; create policy kv_p_ans on kv_application_answers for select to authenticated using (exists (select 1 from kv_applications a join kv_jobs j on j.id = a.job_id where a.id = application_id and (a.candidate_id = auth.uid() or kv_is_member(j.org_id))));
+drop policy if exists kv_p_evt on kv_application_events; create policy kv_p_evt on kv_application_events for select to authenticated using (exists (select 1 from kv_applications a join kv_jobs j on j.id = a.job_id where a.id = application_id and (a.candidate_id = auth.uid() or kv_is_member(j.org_id))));
+drop policy if exists kv_p_saved on kv_saved_jobs; alter table kv_saved_jobs enable row level security; create policy kv_p_saved on kv_saved_jobs for select to authenticated using (user_id = auth.uid());
+drop policy if exists kv_p_notif on kv_notifications; create policy kv_p_notif on kv_notifications for select to authenticated using (user_id = auth.uid());
+drop policy if exists kv_p_ledger on kv_usage_ledger; create policy kv_p_ledger on kv_usage_ledger for select to authenticated using (kv_is_member(org_id));
+revoke all on function kv_rate_hit(text,int,int), kv_register_org(uuid,text,text,text,text,text,text,text), kv_publish_job(uuid,uuid,boolean), kv_adjust_trial(uuid,uuid,int,int,text), kv_set_application_status(uuid,uuid,text,text) from public, anon, authenticated;
+
+-- Private bucket for verification documents and CVs. Never public.
+do $$ begin
+  insert into storage.buckets (id, name, public) values ('kv-private', 'kv-private', false) on conflict (id) do update set public = false;
+exception when others then raise notice 'storage bucket step skipped: %', sqlerrm; end $$;
+
+-- Category taxonomy (configurable in the database). "fields" drives the category-specific part of the job form.
+insert into kv_categories(slug, name, regulated, sort, fields) values
+ ('driving-logistics','Driving and logistics',false,10,'[{"key":"licence_class","label":"Licence class required","type":"select","options":["LMV","HMV","Two-wheeler","Not required"]},{"key":"own_vehicle","label":"Own vehicle required","type":"yesno"}]'),
+ ('retail-sales','Retail and sales',false,20,'[{"key":"sales_target","label":"Sales target or incentive","type":"text"},{"key":"language_needed","label":"Languages needed","type":"text"}]'),
+ ('hospitality-food','Hospitality, restaurants and food',false,30,'[{"key":"cuisine_skill","label":"Cuisine or station","type":"text"},{"key":"food_provided","label":"Meals provided","type":"yesno"}]'),
+ ('manufacturing-production','Manufacturing and production',false,40,'[{"key":"machine_skill","label":"Machine or process skill","type":"text"},{"key":"safety_gear","label":"Safety gear provided","type":"yesno"}]'),
+ ('construction-trades','Construction and skilled trades',false,50,'[{"key":"trade","label":"Trade (electrician, plumber, mason...)","type":"text"},{"key":"own_tools","label":"Own tools required","type":"yesno"}]'),
+ ('healthcare','Healthcare',true,60,'[{"key":"registration_body","label":"Professional registration body","type":"text"},{"key":"registration_required","label":"Registration required","type":"yesno"}]'),
+ ('education-training','Education and training',false,70,'[{"key":"subjects","label":"Subjects or level","type":"text"},{"key":"certification","label":"Teaching certification required","type":"yesno"}]'),
+ ('finance-accounting','Finance and accounting',false,80,'[{"key":"software","label":"Accounting software","type":"text"},{"key":"certification","label":"CA / CMA / other qualification","type":"text"}]'),
+ ('administration-office','Administration and office',false,90,'[{"key":"typing_speed","label":"Typing speed (wpm)","type":"text"},{"key":"software","label":"Tools (Excel, Tally...)","type":"text"}]'),
+ ('it-software','IT and software',false,100,'[{"key":"tech_stack","label":"Tech stack","type":"text"},{"key":"seniority","label":"Seniority","type":"select","options":["Junior","Mid","Senior","Lead"]}]'),
+ ('engineering','Engineering',false,110,'[{"key":"discipline","label":"Discipline","type":"text"},{"key":"site_travel","label":"Site travel required","type":"yesno"}]'),
+ ('management-leadership','Management and leadership',false,120,'[{"key":"team_size","label":"Team size","type":"text"},{"key":"reports_to","label":"Reports to","type":"text"}]'),
+ ('marketing-media','Marketing, media and design',false,130,'[{"key":"portfolio_required","label":"Portfolio required","type":"yesno"},{"key":"tools","label":"Tools","type":"text"}]'),
+ ('customer-support','Customer support and BPO',false,140,'[{"key":"language_needed","label":"Languages needed","type":"text"},{"key":"night_shift","label":"Night shifts","type":"yesno"}]'),
+ ('security-housekeeping','Security, housekeeping and facilities',false,150,'[{"key":"uniform_provided","label":"Uniform provided","type":"yesno"},{"key":"psara_or_licence","label":"Security licence or training","type":"text"}]'),
+ ('beauty-wellness','Beauty, fitness and wellness',false,160,'[{"key":"certification","label":"Certification","type":"text"}]'),
+ ('agriculture','Agriculture and allied',false,170,'[{"key":"seasonal","label":"Seasonal work","type":"yesno"}]'),
+ ('public-sector','Public sector (advertised opportunities)',true,180,'[{"key":"notification_ref","label":"Official notification reference","type":"text"},{"key":"apply_by","label":"Official last date","type":"text"}]'),
+ ('legal-compliance','Legal and compliance',true,190,'[{"key":"bar_registration","label":"Bar or professional registration","type":"text"}]'),
+ ('other','Other',false,999,'[]')
+on conflict (slug) do nothing;
+notify pgrst, 'reload schema';
