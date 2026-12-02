@@ -14,3 +14,9 @@
 Not built yet: interviews, offers, messaging, agency client mandates, Razorpay payments, phone OTP, email/SMS/WhatsApp alerts.
 
 Payment-gateway pages (Razorpay approval): /terms, /privacy, /refunds, /shipping, /contact, /pricing. Fill NEXT_PUBLIC_BUSINESS_NAME, NEXT_PUBLIC_SUPPORT_EMAIL, NEXT_PUBLIC_SUPPORT_PHONE, NEXT_PUBLIC_BUSINESS_ADDRESS in Vercel with your real details, and have the legal pages reviewed.
+
+## Admin access (no password in code)
+Set ADMIN_EMAILS to the admin email in Vercel. Register on /register with that email and a NEW private password of your choice, then open /admin. Passwords are never stored in the code or in Vercel.
+
+## Real jobs
+Admin > Imports > "Sync real listings from a licensed feed". Needs ADZUNA_APP_ID and ADZUNA_APP_KEY (free keys at developer.adzuna.com). Read Adzuna's terms and keep the "Jobs by Adzuna" credit. India first (up to 500 per sync), then other countries. Never add made-up jobs.

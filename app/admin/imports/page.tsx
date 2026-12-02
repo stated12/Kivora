@@ -1,9 +1,11 @@
 import { db } from "@/lib/db";
 import Flash from "@/components/Flash";
 import Submit from "@/components/Pending";
-import { importJobs, markSourceChecked, removeImported } from "../actions";
+import { syncFeed, importJobs, markSourceChecked, removeImported } from "../actions";
 import { getSetting } from "@/lib/jobs";
 import { countryName, dayIn } from "@/lib/world";
+import { ADZUNA_COUNTRIES } from "@/lib/feeds";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 const COLS = "employer_name,title,country,city,state,category,employment_type,work_mode,description,requirements,experience_level,salary_min,salary_max,currency,salary_period,published_date,deadline,status,timezone,language,source_name,source_url,apply_url,employer_website";
 const tally = (rows: any[], f: (r: any) => string) => { const m = new Map<string, number>(); rows.forEach((r) => { const k = f(r) || "unknown"; m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
@@ -16,6 +18,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
     <div className="mt-4 grid gap-3 sm:grid-cols-4">{([["Live imported jobs", live.length], ["Source checked by Kivora", checked.length], ["Target", target], ["Shortfall", Math.max(0, target - live.length)]] as [string, number][]).map(([l, n]) => <div key={l} className="card p-4"><p className="text-xs font-extrabold uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-3xl font-extrabold">{n}</p></div>)}</div>
     <p className="notice notice-info mt-3">These numbers count real rows only. If fewer than {target} verified jobs have been imported, the shortfall stays visible. Never pad it.</p>
     <div className="mt-4 grid gap-3 md:grid-cols-4">{T("By country", tally(live, (j) => countryName(j.country)))}{T("By category", tally(live, (j) => j.cat?.name))}{T("By source", tally(live, (j) => j.source_name))}{T("By month published", tally(live, (j) => (j.original_published_at || "").slice(0, 7)).sort((a, b) => b[0].localeCompare(a[0])))}</div>
+    <h2 className="mt-8 text-2xl">Sync real listings from a licensed feed (Adzuna)</h2>
+    <p className="mt-1 text-sm text-muted">Pulls real, dated vacancies with a link back to the source. Needs ADZUNA_APP_ID and ADZUNA_APP_KEY in Vercel (free developer account at developer.adzuna.com). Check Adzuna's current terms for storing and displaying results, and keep the "Jobs by Adzuna" credit. Estimated salaries are never shown. Listings older than 45 days are skipped.</p>
+    <form action={syncFeed} className="card mt-3 flex flex-wrap items-end gap-3 p-4"><div><label className="label">Country</label><select name="country" className="input" defaultValue="in"><option value="all">All supported countries</option>{Object.entries(ADZUNA_COUNTRIES).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></div><div><label className="label">Pages of 50 (India up to 10)</label><input name="pages" type="number" min="1" max="10" defaultValue="6" className="input" /></div><Submit className="btn btn-primary" pending="Syncing, please wait...">Sync now</Submit></form>
     <h2 className="mt-8 text-2xl">Import jobs (CSV)</h2>
     <p className="mt-1 text-sm text-muted">Only import listings you are allowed to republish and can show a source for (an employer who gave permission, a public-sector feed or a licensed data partner). Do not copy from sites whose terms forbid it. Each row must carry the real publication date, the source and the link where people apply. Max 200 rows per import. Required columns: employer_name, title, country (2-letter), category (slug), employment_type, work_mode, description (80+ chars), published_date (YYYY-MM-DD), source_name, source_url, apply_url.</p>
     <details className="card mt-2 p-3 text-xs"><summary className="cursor-pointer font-bold">Header row to copy</summary><code className="mt-2 block break-all">{COLS}</code></details>
