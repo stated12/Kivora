@@ -4,6 +4,7 @@ const regionNames = (() => { try { return new Intl.DisplayNames(["en"], { type: 
 const currencyNames = (() => { try { return new Intl.DisplayNames(["en"], { type: "currency" }); } catch { return null; } })();
 export const COUNTRIES: [string, string][] = ISO2.map((c): [string, string] => [c, (regionNames?.of(c) as string) || c]).sort((a, b) => a[1].localeCompare(b[1]));
 export const countryName = (c?: string | null) => (c ? (regionNames?.of(c.toUpperCase()) as string) || c : "");
+export const flag = (c: string) => (/^[A-Z]{2}$/.test(c) ? String.fromCodePoint(...[...c].map((ch) => 127397 + ch.charCodeAt(0))) : "");
 export const isCountry = (c: string) => ISO2.includes(c);
 const FALLBACK_CUR = ["USD", "EUR", "GBP", "INR", "AED", "AUD", "CAD", "SGD", "JPY", "CNY", "CHF", "ZAR", "NGN", "KES", "BRL", "MXN", "SAR", "IDR", "PHP", "PKR", "BDT", "LKR", "NPR", "MYR", "THB", "VND", "KRW", "TRY", "EGP", "NZD", "SEK", "NOK", "DKK", "PLN"];
 export const CURRENCIES: [string, string][] = (() => { let codes: string[] = FALLBACK_CUR; try { const v = (Intl as any).supportedValuesOf?.("currency"); if (Array.isArray(v) && v.length) codes = v; } catch {} return codes.map((c): [string, string] => [c, `${c} - ${(currencyNames?.of(c) as string) || c}`]).sort((a, b) => a[0].localeCompare(b[0])); })();

@@ -2,14 +2,14 @@ import { db } from "./db";
 import { straightKm, validCoord } from "./geo";
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 const safe = (s: string) => s.replace(/[%,()*\\]/g, " ").trim().slice(0, 60);
-export type JobQuery = { q?: string; city?: string; cat?: string; country?: string; mode?: string; type?: string; lat?: number | null; lng?: number | null; radius?: number; page?: number; orgId?: string };
+export type JobQuery = { q?: string; city?: string; cat?: string; country?: string; mode?: string; alsoRemote?: boolean; type?: string; lat?: number | null; lng?: number | null; radius?: number; page?: number; orgId?: string };
 const SELECT = "*, org:kv_organisations(name,slug,verification_status,logo_url,claimed), cat:kv_categories(name,slug,regulated)";
 /** Only genuinely open vacancies: published, not expired, deadline not passed. Order is organic (newest first). Nothing paid can change it. */
 export async function searchJobs(o: JobQuery) {
   let q = db().from("jobs").select(SELECT).eq("status", "published").eq("is_demo", false).gt("expires_at", new Date().toISOString()).or(`deadline.is.null,deadline.gte.${todayISO()}`);
   if (o.orgId) q = q.eq("org_id", o.orgId);
   if (o.q && safe(o.q)) { const s = safe(o.q); q = q.or(`title.ilike.%${s}%,description.ilike.%${s}%,locality.ilike.%${s}%,city.ilike.%${s}%`); }
-  if (o.city && safe(o.city)) q = q.ilike("city", `%${safe(o.city)}%`);
+  if (o.city && safe(o.city)) { if (o.alsoRemote) q = q.or(`city.ilike.%${safe(o.city)}%,work_mode.eq.remote`); else q = q.ilike("city", `%${safe(o.city)}%`); }
   if (o.country && /^[A-Za-z]{2}$/.test(o.country)) q = q.eq("country", o.country.toUpperCase());
   if (o.mode) q = q.eq("work_mode", o.mode);
   if (o.type) q = q.eq("employment_type", o.type);
@@ -35,4 +35,12 @@ export function entitlement(org: any, usedStarter = 0, starterLimit = 0, purchas
   const active = ends != null && now <= ends; const total = org.trial_posts_total || 0, used = org.trial_posts_used || 0;
   const daysLeft = active && ends ? Math.max(0, Math.ceil((ends - now) / 864e5)) : 0;
   return { trialActive: active, trialEnded: ends != null && !active, trialPostsLeft: active ? Math.max(0, total - used) : 0, trialTotal: total, trialUsed: used, daysLeft, endsAt: org.trial_ends_at, starterLeft: Math.max(0, starterLimit - usedStarter), purchasedLeft, canPublish: (active && total - used > 0) || usedStarter < starterLimit || purchasedLeft > 0 };
+}
+
+/** Real counts of live, non-demo jobs for the browse sections. Nothing is invented: empty database gives empty lists. */
+export async function browseStats() {
+  const { data } = await db().from("jobs").select("country,city,category_id,work_mode").eq("status", "published").eq("is_demo", false).gt("expires_at", new Date().toISOString()).or(`deadline.is.null,deadline.gte.${todayISO()}`).limit(8000);
+  const rows = data || []; const tally = (f: (r: any) => string | null) => { const m = new Map<string, number>(); rows.forEach((r: any) => { const k = f(r); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+  const cats = await listCategories().catch(() => [] as any[]); const catName = new Map<string, any>(cats.map((c: any) => [c.id, c]));
+  return { total: rows.length, countries: tally((r) => r.country), cities: tally((r) => (r.city && r.country ? `${r.city}|${r.country}` : null)), categories: tally((r) => r.category_id).map(([id, n]) => ({ n, cat: catName.get(id) })).filter((x) => x.cat), remote: rows.filter((r: any) => r.work_mode === "remote").length };
 }
