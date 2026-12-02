@@ -17,7 +17,7 @@ export async function syncAdzuna(adminId: string, country: string, pages: number
   }
   res.fetched = raw.length; const recs: any[] = []; const why: Record<string, number> = {}; const sk = (k: string) => { res.skipped++; why[k] = (why[k] || 0) + 1; }; let newest = 0, oldest = Infinity;
   for (const r of raw) {
-    const title = String(r.title || "").replace(/<[^>]+>/g, "").trim().slice(0, 140), company = String(r.company?.display_name || "").trim().slice(0, 120), url = String(r.redirect_url || ""), created = Date.parse(r.created || "");
+    const title = String(r.title || "").replace(/<[^>]+>/g, "").trim().slice(0, 140), company = String(r.company?.display_name || "").trim().slice(0, 120), url = String(r.redirect_url || ""), created0 = Date.parse(r.created || ""), created = Number.isFinite(created0) && created0 > now && created0 - now < 2 * 864e5 ? now : created0; // timestamps a few hours ahead (time-zone skew) are capped at now
     const desc = String(r.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 8000);
     if (Number.isFinite(created)) { newest = Math.max(newest, created); oldest = Math.min(oldest, created); }
     if (!title) { sk("no title"); continue; } if (!company) { sk("no company name"); continue; } if (!/^https?:\/\//.test(url)) { sk("no link"); continue; } if (!Number.isFinite(created) || created > now) { sk("bad date"); continue; } if (desc.length < 80) { sk("description under 80 chars"); continue; }
