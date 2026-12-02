@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { clean, cleanLong, list, num, toPaise, slugify, randomSuffix, normPhone } from "@/lib/format";
+import { clean, cleanLong, list, num, slugify, randomSuffix, normPhone } from "@/lib/format";
+import { toMinor, isCountry, isCurrency, isTimezone } from "@/lib/world";
 import { validCoord } from "@/lib/geo";
 import { uploadPrivate } from "@/lib/upload";
 import { notify, notifyOrg, audit } from "@/lib/notify";
@@ -23,14 +24,16 @@ export async function saveJob(fd: FormData) {
   const title = clean(fd.get("title"), 120); if (title.length < 3) back("Enter a job title.");
   const { data: cat } = await db().from("categories").select("id,fields").eq("slug", clean(fd.get("cat"), 60)).maybeSingle(); if (!cat) back("Choose a category.");
   const cf: Record<string, string> = {}; for (const f of (cat.fields || []) as any[]) { const v = clean(fd.get("cf_" + f.key), 120); if (v) cf[f.key] = v; }
-  const sMin = toPaise(fd.get("salary_min")), sMax = toPaise(fd.get("salary_max")); if (sMin != null && sMax != null && sMax < sMin) back("Maximum pay cannot be lower than minimum pay.");
+  const currency = clean(fd.get("currency"), 3).toUpperCase(), country = clean(fd.get("country"), 2).toUpperCase(), tz = clean(fd.get("timezone"), 60);
+  if (country && !isCountry(country)) back("Choose a valid country."); if (currency && !isCurrency(currency)) back("Choose a valid currency."); if (tz && !isTimezone(tz)) back("Choose a valid time zone.");
+  const sMin = toMinor(num(fd.get("salary_min")), currency || "USD"), sMax = toMinor(num(fd.get("salary_max")), currency || "USD"); if ((sMin != null || sMax != null) && !currency) back("Choose the currency for the pay you entered."); if (sMin != null && sMax != null && sMax < sMin) back("Maximum pay cannot be lower than minimum pay.");
   const lat = num(fd.get("lat")), lng = num(fd.get("lng")); const pin = validCoord(lat, lng);
   const { data: org } = await db().from("organisations").select("kind").eq("id", orgId).maybeSingle();
   const agency = org?.kind === "agency"; const rep = agency && fd.get("represents_client") === "on"; const clientName = clean(fd.get("client_name"), 100);
   if (rep && !clientName) back("Enter the client name for a vacancy posted on behalf of a client.");
   const row: any = { title, category_id: cat.id, description: cleanLong(fd.get("description"), 6000) || null, employment_type: clean(fd.get("employment_type"), 20) || null, work_mode: clean(fd.get("work_mode"), 10) || null,
     openings: Math.max(1, Math.min(500, Math.round(num(fd.get("openings")) || 1))), exp_min: num(fd.get("exp_min")), exp_max: num(fd.get("exp_max")), education: clean(fd.get("education"), 100) || null, skills: list(fd.get("skills"), 25), desirable_skills: list(fd.get("desirable_skills"), 25),
-    salary_min_paise: sMin, salary_max_paise: sMax, salary_period: sMin != null || sMax != null ? (clean(fd.get("salary_period"), 10) || "month") : null, shifts: clean(fd.get("shifts"), 120) || null, workdays: clean(fd.get("workdays"), 80) || null, deadline: clean(fd.get("deadline"), 10) || null,
+    currency: currency || null, country: country || null, timezone: tz || null, salary_min_paise: sMin, salary_max_paise: sMax, salary_period: sMin != null || sMax != null ? (clean(fd.get("salary_period"), 10) || "month") : null, shifts: clean(fd.get("shifts"), 120) || null, workdays: clean(fd.get("workdays"), 80) || null, deadline: clean(fd.get("deadline"), 10) || null,
     address: clean(fd.get("address"), 200) || null, locality: clean(fd.get("locality"), 80) || null, city: clean(fd.get("city"), 60) || null, state: clean(fd.get("state"), 60) || null, postal_code: clean(fd.get("postal_code"), 12) || null, lat: pin ? lat : null, lng: pin ? lng : null,
     transport: clean(fd.get("transport"), 120) || null, accommodation: fd.get("accommodation") === "on", relocation_support: fd.get("relocation_support") === "on", category_fields: cf, represents_client: rep, client_name: rep ? clientName : null, updated_at: new Date().toISOString() };
   let jobId = id;

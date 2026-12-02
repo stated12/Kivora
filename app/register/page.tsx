@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { COUNTRIES } from "@/lib/world";
 import { register, createOrg } from "../actions";
 import { getProfile } from "@/lib/session";
 import Submit from "@/components/Pending";
@@ -9,8 +10,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const sp = await searchParams; const type = ["candidate", "employer", "agency"].includes(sp.type || "") ? sp.type! : "candidate"; const p = await getProfile(); const org = type !== "candidate";
   const orgFields = org && (<section className="card space-y-3 p-5"><h2 className="text-xl">{type === "agency" ? "Agency or recruiter details" : "Organisation details"}</h2>
     <div><label className="label">{type === "agency" ? "Agency / recruiter name" : "Company name"} *</label><input name="org_name" required maxLength={100} className="input" /></div>
-    <div className="grid gap-3 sm:grid-cols-2"><div><label className="label">City *</label><input name="city" required maxLength={60} className="input" defaultValue="Ahmedabad" /></div><div><label className="label">State</label><input name="state" maxLength={60} className="input" defaultValue="Gujarat" /></div></div>
-    <div><label className="label">Business registration number (GSTIN, CIN or similar)</label><input name="reg_no" maxLength={40} className="input" /><p className="mt-1 text-xs text-muted">Used to verify your organisation and to stop one business claiming the free pass twice. You must be verified before a job goes live.</p></div>
+    <div><label className="label">Country of registration *</label><select name="country" required className="input" defaultValue=""><option value="">Choose country</option>{COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></div>
+    <div className="grid gap-3 sm:grid-cols-2"><div><label className="label">City *</label><input name="city" required maxLength={60} className="input" /></div><div><label className="label">State / region</label><input name="state" maxLength={60} className="input" /></div></div>
+    <div><label className="label">Business registration number (company, tax or VAT number)</label><input name="reg_no" maxLength={40} className="input" /><p className="mt-1 text-xs text-muted">Used to verify your organisation and to stop one business claiming the free pass twice. You must be verified before a job goes live.</p></div>
     <div><label className="label">Office phone (optional)</label><input name="org_phone" maxLength={20} className="input" inputMode="tel" /></div></section>);
   return (<div className="wrap max-w-xl py-12"><h1 className="text-3xl">{p && org ? "Add an organisation" : "Create your Kivora account"}</h1>
     <div className="mt-4 grid gap-2">{TYPES.map(([t, a, b]) => <Link key={t} href={`/register?type=${t}`} className={`card block p-3 ${t === type ? "border-brand ring-2 ring-brand/30" : ""}`}><b>{a}</b><span className="block text-sm text-muted">{b}</span></Link>)}</div>
@@ -19,7 +21,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     {p && org ? (<form action={createOrg} className="mt-4 space-y-4"><input type="hidden" name="type" value={type} />{orgFields}<Submit className="btn btn-primary w-full">Create organisation</Submit></form>) : p ? (<p className="card mt-4 p-4">You are signed in. <Link href="/candidate/profile" className="font-bold text-brand-dark">Complete your candidate profile</Link>.</p>) : (
     <form action={register} className="mt-4 space-y-4"><input type="hidden" name="type" value={type} />
       <section className="card space-y-3 p-5"><h2 className="text-xl">About you</h2><div><label className="label">Full name *</label><input name="name" required maxLength={80} className="input" autoComplete="name" /></div>
-        <div><label className="label">Mobile number *</label><input name="phone" required className="input" inputMode="tel" autoComplete="tel" placeholder="10-digit number" /></div>
+        <div><label className="label">Phone number with country code *</label><input name="phone" required className="input" inputMode="tel" autoComplete="tel" placeholder="+44 7700 900123" /></div>
+        <div><label className="label">Your country</label><select name="country_home" className="input" defaultValue=""><option value="">Choose country</option>{COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></div>
         <div><label className="label">Email *</label><input name="email" type="email" required className="input" autoComplete="email" /></div>
         <div><label className="label">Password (8+ characters) *</label><input name="password" type="password" required minLength={8} className="input" autoComplete="new-password" /></div></section>
       {orgFields}

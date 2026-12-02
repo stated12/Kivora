@@ -2,14 +2,15 @@ import { db } from "./db";
 import { straightKm, validCoord } from "./geo";
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 const safe = (s: string) => s.replace(/[%,()*\\]/g, " ").trim().slice(0, 60);
-export type JobQuery = { q?: string; city?: string; cat?: string; mode?: string; type?: string; lat?: number | null; lng?: number | null; radius?: number; page?: number; orgId?: string };
-const SELECT = "*, org:kv_organisations(name,slug,verification_status,logo_url), cat:kv_categories(name,slug,regulated)";
+export type JobQuery = { q?: string; city?: string; cat?: string; country?: string; mode?: string; type?: string; lat?: number | null; lng?: number | null; radius?: number; page?: number; orgId?: string };
+const SELECT = "*, org:kv_organisations(name,slug,verification_status,logo_url,claimed), cat:kv_categories(name,slug,regulated)";
 /** Only genuinely open vacancies: published, not expired, deadline not passed. Order is organic (newest first). Nothing paid can change it. */
 export async function searchJobs(o: JobQuery) {
-  let q = db().from("jobs").select(SELECT).eq("status", "published").gt("expires_at", new Date().toISOString()).or(`deadline.is.null,deadline.gte.${todayISO()}`);
+  let q = db().from("jobs").select(SELECT).eq("status", "published").eq("is_demo", false).gt("expires_at", new Date().toISOString()).or(`deadline.is.null,deadline.gte.${todayISO()}`);
   if (o.orgId) q = q.eq("org_id", o.orgId);
   if (o.q && safe(o.q)) { const s = safe(o.q); q = q.or(`title.ilike.%${s}%,description.ilike.%${s}%,locality.ilike.%${s}%,city.ilike.%${s}%`); }
   if (o.city && safe(o.city)) q = q.ilike("city", `%${safe(o.city)}%`);
+  if (o.country && /^[A-Za-z]{2}$/.test(o.country)) q = q.eq("country", o.country.toUpperCase());
   if (o.mode) q = q.eq("work_mode", o.mode);
   if (o.type) q = q.eq("employment_type", o.type);
   if (o.cat) { const { data: c } = await db().from("categories").select("id").eq("slug", o.cat).maybeSingle(); if (c) q = q.eq("category_id", c.id); }
@@ -25,7 +26,7 @@ export async function getPublicJob(slug: string) {
   const { data } = await db().from("jobs").select("*, org:kv_organisations(id,name,slug,verification_status,logo_url,about,website,kind), cat:kv_categories(name,slug,regulated,fields)").eq("slug", slug).maybeSingle();
   return data || null;
 }
-export const isLive = (j: any) => j && j.status === "published" && j.expires_at && new Date(j.expires_at) > new Date() && (!j.deadline || j.deadline >= todayISO());
+export const isLive = (j: any) => j && !j.is_demo && j.status === "published" && j.expires_at && new Date(j.expires_at) > new Date() && (!j.deadline || j.deadline >= todayISO());
 export async function listCategories() { const { data } = await db().from("categories").select("*").eq("active", true).order("sort"); return data || []; }
 export async function getSetting<T = any>(key: string, fallback: T): Promise<T> { try { const { data } = await db().from("settings").select("value").eq("key", key).maybeSingle(); return (data?.value as T) ?? fallback; } catch { return fallback; } }
 /** Plain-language state of an organisation's allowance, from the database only (never the browser clock). */

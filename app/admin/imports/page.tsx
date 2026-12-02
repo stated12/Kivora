@@ -1,0 +1,26 @@
+import { db } from "@/lib/db";
+import Flash from "@/components/Flash";
+import Submit from "@/components/Pending";
+import { importJobs, markSourceChecked, removeImported } from "../actions";
+import { getSetting } from "@/lib/jobs";
+import { countryName, dayIn } from "@/lib/world";
+export const dynamic = "force-dynamic";
+const COLS = "employer_name,title,country,city,state,category,employment_type,work_mode,description,requirements,experience_level,salary_min,salary_max,currency,salary_period,published_date,deadline,status,timezone,language,source_name,source_url,apply_url,employer_website";
+const tally = (rows: any[], f: (r: any) => string) => { const m = new Map<string, number>(); rows.forEach((r) => { const k = f(r) || "unknown"; m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+export default async function Page({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
+  const sp = await searchParams; const target = (await getSetting<any>("launch", { target_live_jobs: 1000 })).target_live_jobs || 1000;
+  const { data } = await db().from("jobs").select("id,title,country,status,source_name,source_url,original_published_at,source_verified_at,expires_at,imported_at,cat:kv_categories(name),org:kv_organisations(name)").eq("source_type", "imported").order("imported_at", { ascending: false }).limit(3000);
+  const all = data || []; const now = Date.now(); const live = all.filter((j: any) => j.status === "published" && j.expires_at && new Date(j.expires_at).getTime() > now); const checked = live.filter((j: any) => j.source_verified_at);
+  const T = (title: string, rows: [string, number][]) => (<div className="card p-4"><h3 className="text-base">{title}</h3>{rows.length ? <ul className="mt-2 space-y-0.5 text-sm">{rows.slice(0, 15).map(([k, n]) => <li key={k} className="flex justify-between"><span>{k}</span><b>{n}</b></li>)}</ul> : <p className="mt-2 text-sm text-muted">None yet.</p>}</div>);
+  return (<div><h1 className="text-3xl">Imported jobs and report</h1><Flash err={sp.e} ok={sp.ok} />
+    <div className="mt-4 grid gap-3 sm:grid-cols-4">{([["Live imported jobs", live.length], ["Source checked by Kivora", checked.length], ["Target", target], ["Shortfall", Math.max(0, target - live.length)]] as [string, number][]).map(([l, n]) => <div key={l} className="card p-4"><p className="text-xs font-extrabold uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-3xl font-extrabold">{n}</p></div>)}</div>
+    <p className="notice notice-info mt-3">These numbers count real rows only. If fewer than {target} verified jobs have been imported, the shortfall stays visible. Never pad it.</p>
+    <div className="mt-4 grid gap-3 md:grid-cols-4">{T("By country", tally(live, (j) => countryName(j.country)))}{T("By category", tally(live, (j) => j.cat?.name))}{T("By source", tally(live, (j) => j.source_name))}{T("By month published", tally(live, (j) => (j.original_published_at || "").slice(0, 7)).sort((a, b) => b[0].localeCompare(a[0])))}</div>
+    <h2 className="mt-8 text-2xl">Import jobs (CSV)</h2>
+    <p className="mt-1 text-sm text-muted">Only import listings you are allowed to republish and can show a source for (an employer who gave permission, a public-sector feed or a licensed data partner). Do not copy from sites whose terms forbid it. Each row must carry the real publication date, the source and the link where people apply. Max 200 rows per import. Required columns: employer_name, title, country (2-letter), category (slug), employment_type, work_mode, description (80+ chars), published_date (YYYY-MM-DD), source_name, source_url, apply_url.</p>
+    <details className="card mt-2 p-3 text-xs"><summary className="cursor-pointer font-bold">Header row to copy</summary><code className="mt-2 block break-all">{COLS}</code></details>
+    <form action={importJobs} className="mt-3 space-y-3"><div><label className="label">Batch name</label><input name="batch" className="input" placeholder="e.g. partner-acme-2026-12" /></div><div><label className="label">CSV</label><textarea name="csv" required rows={8} className="input font-mono text-xs" /></div><Submit className="btn btn-primary" pending="Importing...">Import</Submit></form>
+    <h2 className="mt-8 text-2xl">Imported listings ({all.length})</h2>
+    <ul className="mt-2 space-y-2">{all.slice(0, 150).map((j: any) => (<li key={j.id} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><div><b>{j.title}</b> · {j.org?.name} · {countryName(j.country)} <span className="chip">{j.status}</span><br /><span className="text-xs text-muted">{j.source_name} · published {dayIn(j.original_published_at)} · {j.source_verified_at ? "source checked " + dayIn(j.source_verified_at) : "source not checked"}</span></div>
+      <div className="flex gap-2">{!j.source_verified_at && <form action={markSourceChecked}><input type="hidden" name="id" value={j.id} /><button className="btn btn-line btn-sm">Mark source checked</button></form>}{j.status === "published" && <form action={removeImported}><input type="hidden" name="id" value={j.id} /><button className="btn btn-line btn-sm">Close</button></form>}</div></li>))}</ul></div>);
+}

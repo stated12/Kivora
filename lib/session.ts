@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { db } from "./db";
 import { currentUser } from "./supabase-server";
 import { adminEmails } from "./env";
-export type Profile = { id: string; email?: string; full_name: string | null; phone: string | null; role: string; isAdmin: boolean };
+export type Profile = { id: string; email?: string; full_name: string | null; phone: string | null; role: string; country?: string | null; isAdmin: boolean };
 export async function getProfile(): Promise<Profile | null> {
   const u = await currentUser(); if (!u) return null;
   const { data } = await db().from("profiles").select("*").eq("id", u.id).maybeSingle();

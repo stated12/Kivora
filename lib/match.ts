@@ -35,7 +35,9 @@ export function matchJobCandidate(job: any, cand: any, category?: any): MatchRes
   }
   dims.push({ key: "location", label: "Location and commute", weight: WEIGHTS.location, score: locScore, note: locNote });
   const jobMax = monthly(job.salary_max_paise, job.salary_period), exp = monthly(cand?.expected_salary_paise, cand?.salary_period);
-  if (jobMax == null || exp == null) dims.push({ key: "salary", label: "Salary", weight: WEIGHTS.salary, score: null, note: jobMax == null ? "Salary not stated." : "Salary expectation not set." });
+  const curMismatch = !!(job.currency && cand?.salary_currency && job.currency !== cand.salary_currency);
+  if (curMismatch) dims.push({ key: "salary", label: "Salary", weight: WEIGHTS.salary, score: null, note: `Pay is in ${job.currency}; your expectation is in ${cand.salary_currency}. Not compared.` });
+  else if (jobMax == null || exp == null) dims.push({ key: "salary", label: "Salary", weight: WEIGHTS.salary, score: null, note: jobMax == null ? "Salary not stated." : "Salary expectation not set." });
   else { const s = jobMax >= exp ? 1 : Math.max(0, jobMax / exp); dims.push({ key: "salary", label: "Salary", weight: WEIGHTS.salary, score: s, note: jobMax >= exp ? "The range covers the expectation." : "The top of the range is below the expectation." }); if (jobMax < exp) gaps.push("Pay may be below the expectation"); }
   const parts: number[] = []; const notes: string[] = [];
   if (cand?.work_modes?.length) { const ok = cand.work_modes.includes(job.work_mode); parts.push(ok ? 1 : 0); notes.push(ok ? "work mode fits" : `prefers ${cand.work_modes.join("/")}`); if (!ok) gaps.push("Work mode differs from the preference"); }

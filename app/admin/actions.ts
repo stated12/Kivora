@@ -39,3 +39,68 @@ export async function saveSettings(fd: FormData) {
   await put("moderation", { require_verification: fd.get("req_ver") === "on", require_job_review: fd.get("req_rev") === "on", job_days: clamp(num(fd.get("job_days")), 1, 365, 30) });
   await audit(a.id, "settings_saved", "settings"); bounce("/admin/settings", "Settings saved. They apply to organisations registered from now on; existing trials keep their own dates and counts.", true);
 }
+
+/* ---------- Imported listings: every row needs a real source record. Nothing is invented here. ---------- */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) { const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true; else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some((c) => c.trim())) rows.push(row); row = []; }
+    else cell += ch; }
+  row.push(cell); if (row.some((c) => c.trim())) rows.push(row); return rows;
+}
+const httpsUrl = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString() : null; } catch { return null; } };
+const ETYPES = ["full_time", "part_time", "contract", "temporary", "freelance", "internship", "apprenticeship"], WMODES = ["onsite", "remote", "hybrid"], PER = ["hour", "day", "week", "month", "year"];
+export async function importJobs(fd: FormData) {
+  const a = await requireAdmin(); const text = String(fd.get("csv") || "").slice(0, 600000); const batch = clean(fd.get("batch"), 60) || `batch-${Date.now()}`;
+  const grid = parseCsv(text); if (grid.length < 2) bounce("/admin/imports", "Paste a CSV with a header row and at least one job.");
+  if (grid.length > 201) bounce("/admin/imports", "Maximum 200 jobs per import. Split the file.");
+  const head = grid[0].map((h) => h.trim().toLowerCase()); const need = ["employer_name", "title", "country", "category", "employment_type", "work_mode", "description", "published_date", "source_name", "source_url", "apply_url"];
+  const miss = need.filter((n) => !head.includes(n)); if (miss.length) bounce("/admin/imports", `Missing columns: ${miss.join(", ")}`);
+  const { isCountry, isCurrency, isTimezone, toMinor } = await import("@/lib/world"); const { slugify, randomSuffix } = await import("@/lib/format");
+  const { data: cats } = await db().from("categories").select("id,slug,name"); const catBy = (v: string) => (cats || []).find((c: any) => c.slug === v.toLowerCase() || c.name.toLowerCase() === v.toLowerCase());
+  const now = new Date(), today = now.toISOString().slice(0, 10); const ok: number[] = [], bad: string[] = []; const orgCache = new Map<string, string>();
+  for (let r = 1; r < grid.length; r++) {
+    const g = (k: string) => { const i = head.indexOf(k); return i < 0 ? "" : (grid[r][i] || "").trim(); }; const line = r + 1;
+    const fail = (m: string) => { bad.push(`Row ${line}: ${m}`); };
+    const employer = g("employer_name").slice(0, 120), title = g("title").slice(0, 140), country = g("country").toUpperCase(), cat = catBy(g("category")), et = g("employment_type").toLowerCase(), wm = g("work_mode").toLowerCase();
+    const desc = g("description").slice(0, 8000), pub = g("published_date"), srcName = g("source_name").slice(0, 80), srcUrl = httpsUrl(g("source_url")), applyUrl = httpsUrl(g("apply_url"));
+    if (!employer || !title) { fail("employer_name and title are required"); continue; } if (!isCountry(country)) { fail("country must be a 2-letter ISO code"); continue; } if (!cat) { fail(`unknown category "${g("category")}"`); continue; }
+    if (!ETYPES.includes(et)) { fail(`employment_type must be one of ${ETYPES.join("/")}`); continue; } if (!WMODES.includes(wm)) { fail(`work_mode must be one of ${WMODES.join("/")}`); continue; }
+    if (desc.length < 80) { fail("description is too short (80+ characters of real text)"); continue; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pub) || isNaN(Date.parse(pub))) { fail("published_date must be YYYY-MM-DD (the real publication date)"); continue; } if (pub > today) { fail("published_date is in the future"); continue; }
+    if (!srcName || !srcUrl || !applyUrl) { fail("source_name, source_url and apply_url are required and must be real links"); continue; }
+    const dl = g("deadline"); if (dl && (!/^\d{4}-\d{2}-\d{2}$/.test(dl) || isNaN(Date.parse(dl)))) { fail("deadline must be YYYY-MM-DD"); continue; }
+    const cur = g("currency").toUpperCase(), smin = num(g("salary_min") || null), smax = num(g("salary_max") || null);
+    if ((smin != null || smax != null) && !isCurrency(cur)) { fail("salary given without a valid currency"); continue; } const per = g("salary_period").toLowerCase(); if ((smin != null || smax != null) && !PER.includes(per)) { fail("salary_period must be hour/day/week/month/year"); continue; }
+    const tz = g("timezone"); if (tz && !isTimezone(tz)) { fail("invalid timezone"); continue; }
+    const st = (g("status") || "open").toLowerCase(); if (!["open", "closed", "filled", "expired"].includes(st)) { fail("status must be open/closed/filled/expired"); continue; }
+    const closedByDate = dl && dl < today; const status = st === "open" ? (closedByDate ? "expired" : "published") : st === "filled" ? "filled" : st === "closed" ? "closed" : "expired";
+    const okey = (employer + "|" + country).toLowerCase(); let orgId = orgCache.get(okey);
+    if (!orgId) { const { data: ex } = await db().from("organisations").select("id").eq("name", employer).eq("country", country).eq("claimed", false).maybeSingle();
+      if (ex) orgId = ex.id; else { const { data: no, error: oe } = await db().from("organisations").insert({ kind: "employer", name: employer, slug: slugify(employer) + "-" + randomSuffix(), owner_id: a.id, country, claimed: false, verification_status: "unverified", website: httpsUrl(g("employer_website")) || null, trial_posts_total: 0 }).select("id").single(); if (oe || !no) { fail("could not create the employer record"); continue; } orgId = no.id; }
+      orgCache.set(okey, orgId as string); }
+    const pubAt = new Date(pub + "T09:00:00Z").toISOString(); const exp = dl ? new Date(dl + "T23:59:59Z").toISOString() : new Date(Date.parse(pubAt) + 45 * 864e5).toISOString();
+    const row: any = { org_id: orgId, posted_by: a.id, slug: slugify(title) + "-" + randomSuffix(), title, category_id: cat.id, description: desc, requirements: g("requirements").slice(0, 4000) || null, experience_level: g("experience_level").slice(0, 40) || null, employment_type: et, work_mode: wm,
+      salary_min_paise: toMinor(smin, cur || "USD"), salary_max_paise: toMinor(smax, cur || "USD"), currency: smin != null || smax != null ? cur : null, salary_period: smin != null || smax != null ? per : null, deadline: dl || null,
+      city: g("city").slice(0, 80) || null, state: g("state").slice(0, 80) || null, country, timezone: tz || null, language: g("language").slice(0, 12) || null,
+      source_type: "imported", source_name: srcName, source_url: srcUrl, apply_mode: "external", apply_url: applyUrl, original_published_at: pubAt, published_at: pubAt, expires_at: exp, status, imported_at: now.toISOString(), import_batch: batch, source_verified_at: null };
+    const { error } = await db().from("jobs").insert(row);
+    if (error) { fail(/duplicate|unique/i.test(error.message) ? "this source_url is already imported" : "database rejected the row: " + error.message.slice(0, 80)); continue; } ok.push(line);
+  }
+  await audit(a.id, "jobs_imported", batch, { imported: ok.length, rejected: bad.length });
+  revalidatePath("/jobs"); revalidatePath("/admin/imports");
+  const msg = `Imported ${ok.length} job(s), rejected ${bad.length}.` + (bad.length ? " " + bad.slice(0, 6).join(" | ") : "");
+  bounce("/admin/imports", msg, ok.length > 0 && bad.length === 0);
+}
+export async function markSourceChecked(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40);
+  const { error } = await db().from("jobs").update({ source_verified_at: new Date().toISOString(), source_verified_by: a.id }).eq("id", id).eq("source_type", "imported"); if (error) bounce("/admin/imports", "Could not update.");
+  await audit(a.id, "source_checked", id, {}); revalidatePath("/admin/imports"); bounce("/admin/imports", "Source marked as checked.", true);
+}
+export async function removeImported(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40);
+  const { error } = await db().from("jobs").update({ status: "closed", updated_at: new Date().toISOString() }).eq("id", id).eq("source_type", "imported"); if (error) bounce("/admin/imports", "Could not update.");
+  await audit(a.id, "imported_closed", id, {}); revalidatePath("/jobs"); bounce("/admin/imports", "Listing closed.", true);
+}

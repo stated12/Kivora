@@ -6,8 +6,8 @@ No readable text, logos or real people's likenesses in any image.
 
 | File name | Where | Ratio | Prompt |
 |---|---|---|---|
-| hero-main | Home hero | 4:3 | Warm, realistic photo of a small shop owner and a young job seeker shaking hands at the shop counter in an Ahmedabad neighbourhood market, natural daylight, smiling, authentic Indian setting, shallow depth of field, no text or logos, navy and orange accents |
-| ahmedabad-pilot | Home, empty-jobs state | 16:9 | Wide realistic morning scene of a busy Ahmedabad market street with shopkeepers opening up and commuters passing, warm light, no readable signage, navy and orange tones |
+| hero-main | Home hero | 4:3 | Warm, realistic photo of a small shop owner and a young job seeker shaking hands at the shop counter in an neighbourhood market, natural daylight, smiling, authentic Indian setting, shallow depth of field, no text or logos, navy and orange accents |
+| market-street | Home, empty-jobs state | 16:9 | Wide realistic morning scene of a busy market street with shopkeepers opening up and commuters passing, warm light, no readable signage, navy and orange tones |
 | for-candidates | Home card | 16:9 | A young woman checking job matches on her phone at a bus stop in an Indian city, natural light, candid, no readable screen text |
 | for-employers | Home card | 16:9 | A restaurant or workshop owner reviewing applicants on a tablet at a counter in India, warm natural light, candid, no readable text |
 | for-agencies | Home card | 16:9 | A small team of recruiters collaborating around a laptop in a bright Indian office, candid, diverse, no readable text |

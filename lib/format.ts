@@ -1,14 +1,14 @@
-export const rupees = (paise: number | null | undefined) => "₹" + ((paise || 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: (paise || 0) % 100 ? 2 : 0, maximumFractionDigits: 2 });
-export const dateFmt = (d: string | Date | null | undefined) => d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-export const dayFmt = (d: string | Date | null | undefined) => d ? new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : "";
+export { money } from "./world";
+export const rupees = (minor: number | null | undefined) => "₹" + ((minor || 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: (minor || 0) % 100 ? 2 : 0, maximumFractionDigits: 2 }); // INR display for platform plan prices only
+export const dateFmt = (d: string | Date | null | undefined, tz = "UTC") => d ? new Date(d).toLocaleString("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" }) : "";
+export const dayFmt = (d: string | Date | null | undefined) => d ? new Date(typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d + "T12:00:00Z" : d).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }) : "";
 export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 export const clean = (v: FormDataEntryValue | null, max = 200) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 export const cleanLong = (v: FormDataEntryValue | null, max = 6000) => String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
-export const isPhone = (s: string) => /^(\+?91)?[6-9]\d{9}$/.test(s.replace(/[\s-]/g, ""));
-export const normPhone = (s: string) => s.replace(/[\s-]/g, "").replace(/^\+?91/, "");
+export { isIntlPhone as isPhone, normIntlPhone as normPhone } from "./world";
 export const list = (v: FormDataEntryValue | null, max = 30) => String(v ?? "").split(/[,\n]/).map((s) => s.trim()).filter(Boolean).slice(0, max).map((s) => s.slice(0, 60));
 export const num = (v: FormDataEntryValue | null): number | null => { const s = String(v ?? "").trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) ? n : null; };
-export const toPaise = (v: FormDataEntryValue | null): number | null => { const n = num(v); return n == null || n < 0 ? null : Math.round(n * 100); };
+export { toMinor } from "./world";
 export const randomSuffix = () => Math.random().toString(36).slice(2, 7);
 export const EMP_TYPES: [string, string][] = [["full_time", "Full-time"], ["part_time", "Part-time"], ["contract", "Contract"], ["temporary", "Temporary"], ["freelance", "Freelance"], ["internship", "Internship"], ["apprenticeship", "Apprenticeship"]];
 export const WORK_MODES: [string, string][] = [["onsite", "On-site"], ["hybrid", "Hybrid"], ["remote", "Remote"]];

@@ -14,6 +14,7 @@ export async function applyToJob(fd: FormData) {
   if (!(await allow("apply", 30, 3600, p.id))) to("Too many applications in a short time. Please wait a little.");
   const { data: job } = await db().from("jobs").select("*, cat:kv_categories(regulated)").eq("slug", slug).maybeSingle();
   if (!job || !isLive(job)) to("This job is no longer open.");
+  if (job.apply_mode === "external") to("Apply for this job on the employer's own site using the button on the job page.");
   const { data: mem } = await db().from("org_members").select("user_id").eq("org_id", job.org_id).eq("user_id", p.id).maybeSingle();
   if (mem) to("You cannot apply to your own organisation's job.");
   const cand = await myCandidate(p.id);

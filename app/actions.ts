@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { authClient } from "@/lib/supabase-server";
 import { allow } from "@/lib/ratelimit";
 import { clean, isPhone, normPhone, slugify, randomSuffix } from "@/lib/format";
+import { isCountry, isTimezone } from "@/lib/world";
 import { requireUser } from "@/lib/session";
 
 const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") ? n : "/");
@@ -18,10 +19,11 @@ export async function login(fd: FormData) {
   redirect(next);
 }
 async function makeOrg(userId: string, kind: string, fd: FormData): Promise<string | null> {
-  const name = clean(fd.get("org_name"), 100), city = clean(fd.get("city"), 60), state = clean(fd.get("state"), 60) || "Gujarat", reg = clean(fd.get("reg_no"), 40), phone = normPhone(clean(fd.get("org_phone"), 20));
+  const name = clean(fd.get("org_name"), 100), city = clean(fd.get("city"), 60), state = clean(fd.get("state"), 60), country = clean(fd.get("country"), 2).toUpperCase(), tz = clean(fd.get("timezone"), 60), reg = clean(fd.get("reg_no"), 40), phone = normPhone(clean(fd.get("org_phone"), 20));
   if (name.length < 2 || city.length < 2) return "Enter the organisation name and city.";
+  if (!isCountry(country)) return "Choose the country your organisation is registered in.";
   const slug = slugify(name) + "-" + randomSuffix();
-  const { error } = await db().rpc("register_org", { p_user: userId, p_kind: kind, p_name: name, p_slug: slug, p_city: city, p_state: state, p_reg_no: reg, p_phone: phone });
+  const { error } = await db().rpc("register_org", { p_user: userId, p_kind: kind, p_name: name, p_slug: slug, p_city: city, p_state: state, p_reg_no: reg, p_phone: phone, p_country: country, p_tz: tz && isTimezone(tz) ? tz : null });
   if (error) { console.error("[register_org]", error.message); return "Could not create the organisation. Please try again."; }
   return null;
 }
@@ -33,12 +35,12 @@ export async function register(fd: FormData) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) back("Enter a valid email address.");
   if (password.length < 8) back("Password must be at least 8 characters.");
   if (name.length < 2) back("Enter your name.");
-  if (!isPhone(phone)) back("Enter a valid 10-digit mobile number.");
+  if (!isPhone(phone)) back("Enter your phone number with country code, e.g. +44 7700 900123.");
   if (fd.get("agree") !== "on") back("Please accept the terms and privacy policy.");
   const { data: created, error } = await db().auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name, phone } });
   if (error) back(/already|registered|exists/i.test(error.message) ? "An account with this email already exists. Sign in instead." : "Could not create the account. Please try again.");
   const uid = created.user.id;
-  await db().from("profiles").upsert({ id: uid, email, full_name: name, phone, role: "candidate" }, { onConflict: "id" });
+  await db().from("profiles").upsert({ id: uid, email, full_name: name, phone, role: "candidate", country: isCountry(clean(fd.get("country_home"), 2).toUpperCase()) ? clean(fd.get("country_home"), 2).toUpperCase() : null }, { onConflict: "id" });
   await db().from("consents").insert({ user_id: uid, kind: "terms_privacy", granted: true, meta: { at_signup: true } });
   if (type !== "candidate") { const e = await makeOrg(uid, type, fd); if (e) back(e); }
   const { error: se } = await (await authClient()).auth.signInWithPassword({ email, password });
