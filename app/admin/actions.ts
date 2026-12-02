@@ -109,7 +109,7 @@ export async function syncFeed(fd: FormData) {
   const a = await requireAdmin(); const { syncAdzuna, ADZUNA_COUNTRIES } = await import("@/lib/feeds");
   const which = clean(fd.get("country"), 4).toLowerCase(); const pages = Math.max(1, Math.min(10, Math.round(num(fd.get("pages")) || 1))); const list = which === "all" ? Object.keys(ADZUNA_COUNTRIES) : [which];
   const t0 = Date.now(); const lines: string[] = []; let err = "";
-  for (const c of list) { if (Date.now() - t0 > 40000) { lines.push(`${c.toUpperCase()}: skipped (time), run again`); continue; } const r = await syncAdzuna(a.id, c, c === "in" ? pages : Math.min(pages, 4)); lines.push(`${c.toUpperCase()}: +${r.added} new, ${r.duplicates} already had, ${r.skipped} skipped`); if (r.error) { err = r.error; if (/not set|answered/.test(r.error)) break; } }
+  for (const c of list) { if (Date.now() - t0 > 40000) { lines.push(`${c.toUpperCase()}: skipped (time), run again`); continue; } const r = await syncAdzuna(a.id, c, c === "in" ? pages : Math.min(pages, 4)); lines.push(`${c.toUpperCase()}: +${r.added} new, ${r.duplicates} already had, ${r.skipped} skipped${r.why ? " [" + r.why + "]" : ""}`); if (r.error) { err = r.error; if (/not set|answered/.test(r.error)) break; } }
   await audit(a.id, "feed_sync", "adzuna", { lines }); revalidatePath("/jobs"); revalidatePath("/admin/imports");
   bounce("/admin/imports", lines.join(" | ") + (err ? " | " + err : ""), !err);
 }
