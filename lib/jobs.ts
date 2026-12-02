@@ -37,10 +37,12 @@ export function entitlement(org: any, usedStarter = 0, starterLimit = 0, purchas
   return { trialActive: active, trialEnded: ends != null && !active, trialPostsLeft: active ? Math.max(0, total - used) : 0, trialTotal: total, trialUsed: used, daysLeft, endsAt: org.trial_ends_at, starterLeft: Math.max(0, starterLimit - usedStarter), purchasedLeft, canPublish: (active && total - used > 0) || usedStarter < starterLimit || purchasedLeft > 0 };
 }
 
-/** Real counts of live, non-demo jobs for the browse sections. Nothing is invented: empty database gives empty lists. */
-export async function browseStats() {
-  const { data } = await db().from("jobs").select("country,city,category_id,work_mode").eq("status", "published").eq("is_demo", false).gt("expires_at", new Date().toISOString()).or(`deadline.is.null,deadline.gte.${todayISO()}`).limit(8000);
-  const rows = data || []; const tally = (f: (r: any) => string | null) => { const m = new Map<string, number>(); rows.forEach((r: any) => { const k = f(r); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+/** Exact counts of live, non-demo jobs, computed in the database (the API caps row lists at 1000). Nothing is invented. */
+export async function browseStats(source: string | null = null) {
+  const { data, error } = await db().rpc("browse_stats", { p_source: source }); if (error || !data) return null;
   const cats = await listCategories().catch(() => [] as any[]); const catName = new Map<string, any>(cats.map((c: any) => [c.id, c]));
-  return { total: rows.length, countries: tally((r) => r.country), cities: tally((r) => (r.city && r.country ? `${r.city}|${r.country}` : null)), categories: tally((r) => r.category_id).map(([id, n]) => ({ n, cat: catName.get(id) })).filter((x) => x.cat), remote: rows.filter((r: any) => r.work_mode === "remote").length };
+  return { total: Number(data.total) || 0, remote: Number(data.remote) || 0, checked: Number(data.checked) || 0, direct: Number(data.direct) || 0, imported: Number(data.imported) || 0,
+    countries: (data.countries || []).map((x: any) => [x[0], Number(x[1])]) as [string, number][], cities: (data.cities || []).map((x: any) => [`${x[0]}|${x[1]}`, Number(x[2])]) as [string, number][],
+    categories: (data.categories || []).map((x: any) => ({ n: Number(x[1]), cat: catName.get(x[0]) })).filter((x: any) => x.cat) as { n: number; cat: any }[],
+    sources: (data.sources || []).map((x: any) => [x[0], Number(x[1])]) as [string, number][], months: (data.months || []).map((x: any) => [x[0], Number(x[1])]) as [string, number][] };
 }
