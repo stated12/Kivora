@@ -8,7 +8,9 @@
    - `CRON_SECRET` (any long random string)
    - `NEXT_PUBLIC_SHOW_IMAGE_PROMPTS=1` (optional, shows image prompts)
 4. Register with the admin email, open `/admin`. Register a test agency, upload a verification file in Organisation settings, then verify it in `/admin/orgs`. Only then can it publish.
-4b. Run supabase/02_global.sql after 01 (global fields, import records, demo isolation).
+4b. Simplest: run supabase/00_kivora_ALL.sql once (it contains 01 and 02, safe to re-run). Do not run 02 alone on a fresh project.
 5. Generate images per `docs/IMAGE_PROMPTS.md`.
 
 Not built yet: interviews, offers, messaging, agency client mandates, Razorpay payments, phone OTP, email/SMS/WhatsApp alerts.
+
+Payment-gateway pages (Razorpay approval): /terms, /privacy, /refunds, /shipping, /contact, /pricing. Fill NEXT_PUBLIC_BUSINESS_NAME, NEXT_PUBLIC_SUPPORT_EMAIL, NEXT_PUBLIC_SUPPORT_PHONE, NEXT_PUBLIC_BUSINESS_ADDRESS in Vercel with your real details, and have the legal pages reviewed.
