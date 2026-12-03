@@ -36,7 +36,7 @@ export async function registerAdvertiser(fd: FormData) {
 export async function addAdvertiserProfile(fd: FormData) {
   const p = await requireUser("/advertise/register"); if (!(await allow("add_adv", 5, 3600))) go("/advertise/register", "Too many attempts.");
   if (await myAdvertiser(p.id)) redirect("/advertise/dashboard"); const f = advFields(fd); const ae = advError(f); if (ae) go("/advertise/register", ae); if (fd.get("agree") !== "on") go("/advertise/register", "Please accept the advertising policy.");
-  const { error } = await db().from("advertisers").insert({ user_id: p.id, ...f }); if (error) go("/advertise/register", "Could not create the advertiser profile.");
+  const { error } = await db().from("advertisers").insert({ user_id: p.id, ...f }); if (error) { console.error("[advertiser insert]", error.message); go("/advertise/register", /does not exist|schema cache|permission denied/i.test(error.message) ? "The database has not been updated for advertising yet. The site owner must run 00_kivora_ALL.sql in Supabase (the latest one), then try again." : `Could not create the advertiser profile (${String(error.message).slice(0, 140)}). Please send this message to support.`); }
   await db().from("profiles").update({ role: "advertiser" }).eq("id", p.id).eq("role", "candidate"); await audit(p.id, "advertiser_added", p.id, { kind: f.kind }); redirect("/advertise/dashboard?welcome=1");
 }
 export async function saveAdvertiser(fd: FormData) {
