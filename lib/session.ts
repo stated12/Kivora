@@ -21,3 +21,9 @@ export async function myCandidate(userId: string) { const { data } = await db().
 /** Advertiser access: a signed-in user with an advertiser profile. Completely separate from employer/agency membership. */
 export async function myAdvertiser(userId: string) { const { data } = await db().from("advertisers").select("*").eq("user_id", userId).maybeSingle(); return data || null; }
 export async function requireAdvertiser(next = "/advertise/dashboard") { const p = await requireUser(next); const adv = await myAdvertiser(p.id); if (!adv) redirect("/advertise/register"); return { p, adv }; }
+/** Who may see an application's messages and interviews: the candidate who applied, or a member of the organisation that owns the job. */
+export async function appAccess(appId: string, userId: string) {
+  const { data: a } = await db().from("applications").select("id,status,candidate_id,job:kv_jobs(id,title,slug,org_id,org:kv_organisations(name))").eq("id", appId).maybeSingle(); if (!a || !a.job) return null;
+  if (a.candidate_id === userId) return { a, side: "candidate" as const };
+  const { data: m } = await db().from("org_members").select("org_id").eq("org_id", a.job.org_id).eq("user_id", userId).maybeSingle(); return m ? { a, side: "employer" as const } : null;
+}

@@ -2,6 +2,7 @@ import { COUNTRIES, TIMEZONES } from "@/lib/world";
 import { OBJECTIVES } from "@/lib/ads";
 import { saveCampaign } from "@/app/advertise/actions";
 import Submit from "@/components/Pending";
+import ImageInput from "@/components/ImageInput";
 import { rupees } from "@/lib/format";
 const CTAS = ["Learn more", "Apply now", "Visit site", "See jobs", "Contact us", "Get started"];
 export default function CampaignForm({ c, placements, cats }: { c?: any; placements: any[]; cats: { slug: string; name: string }[] }) {
@@ -16,7 +17,7 @@ export default function CampaignForm({ c, placements, cats }: { c?: any; placeme
       <div><label className="label">Short text (optional, up to 120)</label><input name="body" maxLength={120} defaultValue={c?.body || ""} className="input" /></div>
       <div><label className="label">Button label *</label><select name="cta_label" defaultValue={c?.cta_label || "Learn more"} className="input">{CTAS.map((x) => <option key={x}>{x}</option>)}</select></div>
       <div><label className="label">Destination link * (https only)</label><input name="dest_url" type="url" required maxLength={500} defaultValue={c?.dest_url} placeholder="https://yourwebsite.com/page" className="input" /></div>
-      <div><label className="label">Image * (JPG, PNG or WebP, up to 1 MB, wide images work best)</label><input name="image" type="file" accept="image/jpeg,image/png,image/webp" className="input" />{c?.creative_path && <p className="mt-1 text-xs text-muted">An image is already saved. Upload a new one only to replace it.</p>}</div></section>
+      <div><label className="label">Image * (JPG, PNG or WebP, large photos are shrunk automatically)</label><ImageInput />{c?.creative_path && <p className="mt-1 text-xs text-muted">An image is already saved. Upload a new one only to replace it.</p>}</div></section>
     <section className="card space-y-3 p-5"><h2 className="text-xl">Where and when</h2>
       <div><label className="label">Placement *</label><select name="placement_id" required defaultValue={c?.placement_id || ""} className="input"><option value="">Choose a placement</option>{placements.map((p) => <option key={p.id} value={p.id}>{p.name} - {rupees(p.price_per_day_paise)} per day ({p.min_days} to {p.max_days} days)</option>)}</select></div>
       <div className="grid gap-3 sm:grid-cols-3"><div><label className="label">Start date *</label><input name="start_date" type="date" required min={today} defaultValue={c?.start_date} className="input" /></div><div><label className="label">Days *</label><input name="days" type="number" required min={1} max={90} defaultValue={c?.days || 7} className="input" /></div>
