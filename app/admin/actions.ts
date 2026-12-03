@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { clean, num } from "@/lib/format";
-import { notifyOrg, audit } from "@/lib/notify";
+import { notifyOrg, notify, audit } from "@/lib/notify";
 const bounce = (path: string, msg: string, ok = false): never => redirect(`${path}?${ok ? "ok" : "e"}=${encodeURIComponent(msg)}`);
 export async function approveOrg(fd: FormData) { fd.set("act", "verify"); return verifyOrg(fd); }
 export async function rejectOrg(fd: FormData) { fd.set("act", "reject"); return verifyOrg(fd); }
@@ -122,4 +122,31 @@ export async function saveTax(fd: FormData) {
   if (value.enabled && (!value.gstin || !value.legal_name)) bounce("/admin/payments", "To charge GST, enter your GSTIN and legal business name.");
   const { error } = await db().from("settings").upsert({ key: "tax", value }); if (error) bounce("/admin/payments", "Could not save.");
   await audit(a.id, "tax_settings_saved", "tax", value); revalidatePath("/admin/payments"); bounce("/admin/payments", "Saved.", true);
+}
+
+/** Campaign review. Every action is checked on the server (requireAdmin) and goes through the database's allowed-transition rules. */
+export async function reviewCampaign(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40), act = clean(fd.get("act"), 12), note = clean(fd.get("note"), 300) || null;
+  const to = ({ approve: "approved", reject: "rejected", changes: "changes_requested", pause: "paused", resume: "approved", cancel: "cancelled" } as Record<string, string>)[act]; if (!to) bounce("/admin/ads", "Unknown action.");
+  const { data } = await db().rpc("campaign_set_status", { p_campaign: id, p_to: to, p_actor: a.id, p_kind: "admin", p_note: note });
+  if (!data?.ok) bounce("/admin/ads", data?.error === "note_required" ? "A reason is required for this action." : "That action is not allowed for this campaign's current state.");
+  await audit(a.id, "campaign_" + to, id, { note }); const { data: c } = await db().from("campaigns").select("name,advertiser:kv_advertisers(user_id)").eq("id", id).maybeSingle();
+  const msg: Record<string, string> = { approved: "Your campaign is approved. It will run on its start date.", rejected: "Your campaign was not approved.", changes_requested: "Changes are needed before your campaign can run.", paused: "Your campaign was paused by Kivora.", cancelled: "Your campaign was cancelled by Kivora." };
+  await notify(c?.advertiser?.user_id, { title: msg[to] || "Campaign updated", body: note || c?.name, href: `/advertise/campaigns/${id}` }); revalidatePath("/admin/ads"); bounce("/admin/ads", "Done.", true);
+}
+export async function savePlacement(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40); const price = Math.round((num(fd.get("price")) || 0) * 100); const min = Math.floor(num(fd.get("min")) || 0), max = Math.floor(num(fd.get("max")) || 0), cap = Math.floor(num(fd.get("cap")) || 0);
+  if (price < 100 || min < 1 || max < min || cap < 1) bounce("/admin/ads", "Check the numbers: price at least 1, minimum days 1 or more, maximum not below minimum, slots 1 or more.");
+  const { error } = await db().from("ad_placements").update({ price_per_day_paise: price, min_days: min, max_days: max, max_concurrent: cap, enabled: fd.get("enabled") === "on", updated_at: new Date().toISOString() }).eq("id", id); if (error) bounce("/admin/ads", "Could not save.");
+  await audit(a.id, "ad_placement_saved", id, { price, min, max, cap }); bounce("/admin/ads", "Placement saved. Existing campaigns keep the price they were quoted.", true);
+}
+export async function saveAdSettings(fd: FormData) {
+  const a = await requireAdmin(); const pct = Math.max(0, Math.min(90, num(fd.get("discount_pct")) || 0)); const value = { enabled: fd.get("enabled") === "on", discount_pct: pct, discount_label: clean(fd.get("discount_label"), 60), policy_url: "/advertising-policy" };
+  await db().from("settings").upsert({ key: "ads", value, updated_at: new Date().toISOString() }, { onConflict: "key" }); await audit(a.id, "ad_settings_saved", "ads", value); bounce("/admin/ads", "Saved.", true);
+}
+export async function setAdvertiserStatus(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40), act = clean(fd.get("act"), 10), note = clean(fd.get("note"), 300) || null;
+  if (act === "suspend" && !note) bounce("/admin/ads", "Give a reason when suspending.");
+  const patch = act === "suspend" ? { status: "suspended", status_note: note } : act === "restore" ? { status: "active", status_note: null } : act === "verify" ? { verified: true } : { verified: false };
+  const { error } = await db().from("advertisers").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id); if (error) bounce("/admin/ads", "Could not update."); await audit(a.id, "advertiser_" + act, id, { note }); revalidatePath("/admin/ads"); bounce("/admin/ads", "Done.", true);
 }

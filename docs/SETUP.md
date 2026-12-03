@@ -29,3 +29,12 @@ Admin > Imports > "Sync real listings from a licensed feed". Needs ADZUNA_APP_ID
 5. In /admin/payments set GST (rate, GSTIN, legal name) before real customers pay. Take accountant advice.
 6. Orders are in INR. International cards work only if enabled on your Razorpay account.
 7. Refund in the Razorpay dashboard; the webhook removes unused posts automatically.
+
+## Kivora Promote (advertising)
+1. Run the updated `00_kivora_ALL.sql` (adds advertisers, campaigns, placements, ad events; creates the public `kv-ads` storage bucket for ad images). Safe to re-run. If the bucket step is skipped, create a PUBLIC bucket named `kv-ads` in Supabase Storage.
+2. No new environment variables. Payments reuse the Razorpay keys and the same webhook.
+3. Advertisers register at `/advertise/register` (no employer account needed). Admin reviews campaigns at `/admin/ads`, and sets placement prices and any discount there.
+4. A campaign runs only when: payment verified (Razorpay signature + Razorpay API check, or webhook) AND an admin approved it AND today is within its dates (in its time zone) AND it is not paused, cancelled or refunded.
+5. Placements: `jobs_top` (job search) and `home_banner` (homepage). Pricing is a fixed daily rate; CPM/CPC are not offered because they are not built.
+6. Refunds: make them in the Razorpay dashboard; the refund webhook stops the campaign and marks it refunded.
+7. Test in Razorpay test mode: register as an advertiser, create a campaign, pay, approve it in /admin/ads, then check an ad appears on /jobs.

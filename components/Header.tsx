@@ -1,10 +1,10 @@
 import Link from "next/link";
 import Logo from "./Logo";
 import Bell from "./Bell";
-import { getProfile, myOrgs } from "@/lib/session";
+import { getProfile, myOrgs, myAdvertiser } from "@/lib/session";
 import { logout } from "@/app/actions";
 export default async function Header() {
-  const p = await getProfile(); const orgs = p ? await myOrgs(p.id).catch(() => []) : [];
+  const p = await getProfile(); const orgs = p ? await myOrgs(p.id).catch(() => []) : []; const isAdv = p ? !!(await myAdvertiser(p.id).catch(() => null)) : false;
   const nav: [string, string][] = [["/jobs", "Find jobs"], ["/hire", "For employers"], ["/agencies", "For agencies"], ["/pricing", "Pricing"], ["/safety", "Safety"]];
   return (<header className="sticky top-0 z-50 border-b border-line bg-white/95 backdrop-blur">
     <div className="wrap flex h-16 items-center gap-3"><Link href="/" aria-label="Kivora home" className="shrink-0"><Logo /></Link>
@@ -15,6 +15,7 @@ export default async function Header() {
             {orgs.length > 0 ? <Link className="block px-4 py-2 hover:bg-soft" href="/org">Hiring dashboard</Link> : <Link className="block px-4 py-2 hover:bg-soft" href="/candidate">My dashboard</Link>}
             {orgs.length > 0 && <Link className="block px-4 py-2 hover:bg-soft" href="/candidate">My candidate profile</Link>}
             <Link className="block px-4 py-2 hover:bg-soft" href="/candidate/applications">My applications</Link><Link className="block px-4 py-2 hover:bg-soft" href="/candidate/saved">Saved jobs</Link>
+            <Link className="block px-4 py-2 hover:bg-soft" href={isAdv ? "/advertise/dashboard" : "/advertise"}>{isAdv ? "Advertiser dashboard" : "Advertise with Kivora"}</Link>
             {p.isAdmin && <Link className="block px-4 py-2 hover:bg-soft" href="/admin">Admin</Link>}
             <form action={logout}><button className="block w-full px-4 py-2 text-left hover:bg-soft">Sign out</button></form></div></details>)
           : <><Link href="/login" className="btn btn-line btn-sm">Sign in</Link><Link href="/register" className="btn btn-primary btn-sm hidden sm:inline-flex">Join free</Link></>}</div></div>

@@ -18,3 +18,6 @@ export async function myOrgs(userId: string) {
 }
 export async function requireOrg(next = "/org") { const p = await requireUser(next); const orgs = await myOrgs(p.id); if (!orgs.length) redirect("/register?type=employer"); return { p, org: orgs[0], orgs }; }
 export async function myCandidate(userId: string) { const { data } = await db().from("candidates").select("*").eq("user_id", userId).maybeSingle(); return data || null; }
+/** Advertiser access: a signed-in user with an advertiser profile. Completely separate from employer/agency membership. */
+export async function myAdvertiser(userId: string) { const { data } = await db().from("advertisers").select("*").eq("user_id", userId).maybeSingle(); return data || null; }
+export async function requireAdvertiser(next = "/advertise/dashboard") { const p = await requireUser(next); const adv = await myAdvertiser(p.id); if (!adv) redirect("/advertise/register"); return { p, adv }; }
