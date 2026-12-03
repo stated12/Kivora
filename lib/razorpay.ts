@@ -1,0 +1,19 @@
+import { createHmac, timingSafeEqual } from "crypto";
+/** Razorpay helpers. Server only. The secret key never leaves the server. */
+export const rzpKeyId = () => process.env.RAZORPAY_KEY_ID || "";
+export const rzpConfigured = () => !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
+const hmac = (data: string, secret: string) => createHmac("sha256", secret).update(data).digest("hex");
+/** Signature the Checkout widget returns after a successful payment: HMAC_SHA256(order_id + "|" + payment_id). */
+export const verifyCheckoutSignature = (orderId: string, paymentId: string, sig: string) => { const s = process.env.RAZORPAY_KEY_SECRET; return !!(s && sig && eq(hmac(`${orderId}|${paymentId}`, s), sig)); };
+/** Webhook signature: HMAC_SHA256 of the raw request body with the webhook secret. */
+export const verifyWebhookSignature = (raw: string, sig: string | null) => { const s = process.env.RAZORPAY_WEBHOOK_SECRET; return !!(s && sig && eq(hmac(raw, s), sig)); };
+const auth = () => "Basic " + Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
+export async function createRzpOrder(amountPaise: number, receipt: string, notes: Record<string, string>) {
+  const r = await fetch("https://api.razorpay.com/v1/orders", { method: "POST", headers: { Authorization: auth(), "Content-Type": "application/json" }, body: JSON.stringify({ amount: amountPaise, currency: "INR", receipt, notes }), cache: "no-store" });
+  const j: any = await r.json().catch(() => ({})); if (!r.ok || !j.id) throw new Error(j?.error?.description || `Razorpay answered ${r.status}`); return j as { id: string; amount: number; currency: string };
+}
+export async function fetchRzpPayment(paymentId: string) {
+  const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth() }, cache: "no-store" }); if (!r.ok) return null; return (await r.json()) as any;
+}
+export const priceWithTax = (basePaise: number, tax: any) => { const rate = Number(tax?.rate_percent) || 0; if (!tax?.enabled || rate <= 0) return { total: basePaise, base: basePaise, tax: 0 }; if (tax.inclusive !== false) { const base = Math.round((basePaise * 100) / (100 + rate)); return { total: basePaise, base, tax: basePaise - base }; } const t = Math.round((basePaise * rate) / 100); return { total: basePaise + t, base: basePaise, tax: t }; };

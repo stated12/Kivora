@@ -113,3 +113,11 @@ export async function syncFeed(fd: FormData) {
   await audit(a.id, "feed_sync", "adzuna", { lines }); revalidatePath("/jobs"); revalidatePath("/admin/imports");
   bounce("/admin/imports", lines.join(" | ") + (err ? " | " + err : ""), !err);
 }
+
+export async function saveTax(fd: FormData) {
+  const a = await requireAdmin(); const rate = Math.max(0, Math.min(40, Number(fd.get("rate")) || 0));
+  const value = { enabled: fd.get("enabled") === "on", rate_percent: rate, inclusive: fd.get("inclusive") === "on", gstin: clean(fd.get("gstin"), 20), legal_name: clean(fd.get("legal_name"), 120), address: clean(fd.get("address"), 240) };
+  if (value.enabled && (!value.gstin || !value.legal_name)) bounce("/admin/payments", "To charge GST, enter your GSTIN and legal business name.");
+  const { error } = await db().from("settings").upsert({ key: "tax", value }); if (error) bounce("/admin/payments", "Could not save.");
+  await audit(a.id, "tax_settings_saved", "tax", value); revalidatePath("/admin/payments"); bounce("/admin/payments", "Saved.", true);
+}

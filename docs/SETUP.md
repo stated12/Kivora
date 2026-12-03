@@ -20,3 +20,12 @@ Set ADMIN_EMAILS to the admin email in Vercel. Register on /register with that e
 
 ## Real jobs
 Admin > Imports > "Sync real listings from a licensed feed". Needs ADZUNA_APP_ID and ADZUNA_APP_KEY (free keys at developer.adzuna.com). Read Adzuna's terms and keep the "Jobs by Adzuna" credit. India first (up to 500 per sync), then other countries. Never add made-up jobs.
+
+## Payments (Razorpay)
+1. Vercel env vars: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET. Redeploy after adding.
+2. Run the updated `00_kivora_ALL.sql` in Supabase first (adds orders, invoices, webhook log; safe to re-run).
+3. Razorpay Dashboard > Settings > Webhooks > Add: URL `https://YOUR-DOMAIN/api/razorpay/webhook`, same secret as RAZORPAY_WEBHOOK_SECRET, events: payment.captured, order.paid, payment.failed, refund.processed.
+4. Test first with Test-mode keys and a small payment; check /admin/payments and the invoice.
+5. In /admin/payments set GST (rate, GSTIN, legal name) before real customers pay. Take accountant advice.
+6. Orders are in INR. International cards work only if enabled on your Razorpay account.
+7. Refund in the Razorpay dashboard; the webhook removes unused posts automatically.
