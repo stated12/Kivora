@@ -44,3 +44,6 @@ Run `08_messaging.sql` (or the full `00_kivora_ALL.sql`). Each application gets 
 
 ## Job alerts, invitations, response rate
 Run `09_growth.sql` (or the full `00_kivora_ALL.sql`). Candidates save searches from /jobs and see new matches at /candidate/alerts (not emailed yet). Verified employers search visible candidates at /org/candidates and invite them to apply to a live job (15 invites/day); no contact details or CVs are revealed. A "responded to X% within 7 days" line appears on job and company pages only when an employer has 5+ applications older than 7 days.
+
+## Agency desk
+Run `10_agency.sql` (or the full `00_kivora_ALL.sql`). Agencies manage clients and mandates at /org/agency. Representing a candidate needs the candidate's consent (they accept at /candidate/agencies and can withdraw anytime, which also withdraws that agency's live submissions). Submissions need a verified agency, an active mandate and accepted consent. Duplicate protection: one live submission per candidate per client name (normalised) across ALL agencies, enforced by a unique database index. Clients are matched by company name only, so two spellings of the same company can slip past; review disputes manually.
