@@ -5,6 +5,7 @@ import { searchJobs, listCategories, browseStats } from "@/lib/jobs";
 import { EMP_TYPES, WORK_MODES } from "@/lib/format";
 import { COUNTRIES, countryName, flag } from "@/lib/world";
 import Sponsored from "@/components/Sponsored";
+import { saveSearch } from "@/app/candidate/alerts/actions";
 export const metadata = { title: "Find jobs", description: "Search genuine, location-checked vacancies from verified employers and agencies." };
 export const dynamic = "force-dynamic";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -26,6 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <div className="flex flex-wrap items-end gap-2"><button className="btn btn-primary">Search</button><Link href="/jobs" className="btn btn-line">Reset</Link></div>
       <div className="sm:col-span-2 lg:col-span-4"><GpsButton label="Search near my location" />{lat != null ? <div className="mt-2 flex flex-wrap items-center gap-2"><label className="label !mb-0" htmlFor="radius">Within</label><select id="radius" name="radius" defaultValue={sp.radius || "10"} className="input !w-auto">{[3, 5, 10, 20, 40, 100, 250, 500].map((r) => <option key={r} value={r}>{r} km</option>)}</select><span className="text-xs font-semibold text-ok">of your shared location (straight line). Press Reset to clear.</span></div> : <p className="mt-1 text-xs text-muted">Distance search uses your location, only when you tap the button.</p>}</div></form>
     {!sp.q && !sp.cat && !sp.country && !sp.city && stats && stats.countries.length > 0 && <div className="mt-5"><p className="label">Browse by country</p><div className="flex flex-wrap gap-2">{stats.countries.slice(0, 20).map(([c, n]) => <Link key={c} href={`/jobs?country=${c}&area=country`} className="chip !px-3 !py-1.5 text-sm hover:bg-brand hover:text-white">{flag(c)} {countryName(c)} <b>{n}</b></Link>)}</div></div>}
+    {(sp.q || sp.city || sp.cat || sp.country) && <form action={saveSearch} className="mt-3 flex flex-wrap items-center gap-2 text-sm"><input type="hidden" name="q" value={sp.q || ""} /><input type="hidden" name="city" value={sp.city || ""} /><input type="hidden" name="cat" value={sp.cat || ""} /><input type="hidden" name="country" value={sp.country || ""} /><input type="hidden" name="mode" value={sp.mode || ""} /><input type="hidden" name="type" value={sp.type || ""} /><input type="hidden" name="remote" value={sp.remote || ""} /><button className="btn btn-line btn-sm">Save this search as a job alert</button><span className="text-xs text-muted">Free. See new matches in your account.</span></form>}
     <Sponsored placement="jobs_top" country={useCountry || null} category={sp.cat || null} />
     <p className="mt-4 text-sm font-semibold text-muted">{jobs.length ? `${jobs.length} job${jobs.length === 1 ? "" : "s"} shown` : ""}</p>
     {jobs.length ? <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{jobs.map((j: any) => <JobCard key={j.id} j={j} dist={dist[j.id] ?? null} />)}</div> :

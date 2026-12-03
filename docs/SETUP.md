@@ -41,3 +41,6 @@ Admin > Imports > "Sync real listings from a licensed feed". Needs ADZUNA_APP_ID
 
 ## Messages and interviews
 Run `08_messaging.sql` (or the full `00_kivora_ALL.sql`). Each application gets a conversation at `/messages/<application id>` visible only to the candidate and members of the hiring organisation. Employers can propose an interview (video link, phone or address, time zone aware) once a candidate is shortlisted; candidates confirm or decline. Messages switch off when an application is rejected, withdrawn, no-show or the offer is declined. Messages are not emailed: users are notified in-app.
+
+## Job alerts, invitations, response rate
+Run `09_growth.sql` (or the full `00_kivora_ALL.sql`). Candidates save searches from /jobs and see new matches at /candidate/alerts (not emailed yet). Verified employers search visible candidates at /org/candidates and invite them to apply to a live job (15 invites/day); no contact details or CVs are revealed. A "responded to X% within 7 days" line appears on job and company pages only when an employer has 5+ applications older than 7 days.

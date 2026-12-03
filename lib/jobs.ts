@@ -2,7 +2,7 @@ import { db } from "./db";
 import { straightKm, validCoord } from "./geo";
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 const safe = (s: string) => s.replace(/[%,()*\\]/g, " ").trim().slice(0, 60);
-export type JobQuery = { q?: string; city?: string; cat?: string; country?: string; mode?: string; alsoRemote?: boolean; type?: string; lat?: number | null; lng?: number | null; radius?: number; page?: number; orgId?: string };
+export type JobQuery = { q?: string; city?: string; cat?: string; country?: string; mode?: string; alsoRemote?: boolean; type?: string; lat?: number | null; lng?: number | null; radius?: number; page?: number; orgId?: string; since?: string };
 const SELECT = "*, org:kv_organisations(name,slug,verification_status,logo_url,claimed), cat:kv_categories(name,slug,regulated)";
 /** Only genuinely open vacancies: published, not expired, deadline not passed. Order is organic (newest first). Nothing paid can change it. */
 export async function searchJobs(o: JobQuery) {
@@ -11,6 +11,7 @@ export async function searchJobs(o: JobQuery) {
   if (o.q && safe(o.q)) { const s = safe(o.q); q = q.or(`title.ilike.%${s}%,description.ilike.%${s}%,locality.ilike.%${s}%,city.ilike.%${s}%`); }
   if (o.city && safe(o.city)) { if (o.alsoRemote) q = q.or(`city.ilike.%${safe(o.city)}%,work_mode.eq.remote`); else q = q.ilike("city", `%${safe(o.city)}%`); }
   if (o.country && /^[A-Za-z]{2}$/.test(o.country)) q = q.eq("country", o.country.toUpperCase());
+  if (o.since) q = q.gt("published_at", o.since);
   if (o.mode) q = q.eq("work_mode", o.mode);
   if (o.type) q = q.eq("employment_type", o.type);
   if (o.cat) { const { data: c } = await db().from("categories").select("id").eq("slug", o.cat).maybeSingle(); if (c) q = q.eq("category_id", c.id); }

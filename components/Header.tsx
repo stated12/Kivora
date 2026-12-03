@@ -14,7 +14,7 @@ export default async function Header() {
           <div className="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-line bg-white py-1 text-sm font-semibold shadow-2xl">
             {orgs.length > 0 ? <Link className="block px-4 py-2 hover:bg-soft" href="/org">Hiring dashboard</Link> : <Link className="block px-4 py-2 hover:bg-soft" href="/candidate">My dashboard</Link>}
             {orgs.length > 0 && <Link className="block px-4 py-2 hover:bg-soft" href="/candidate">My candidate profile</Link>}
-            <Link className="block px-4 py-2 hover:bg-soft" href="/candidate/applications">My applications</Link><Link className="block px-4 py-2 hover:bg-soft" href="/candidate/saved">Saved jobs</Link>
+            <Link className="block px-4 py-2 hover:bg-soft" href="/candidate/applications">My applications</Link><Link className="block px-4 py-2 hover:bg-soft" href="/candidate/alerts">Job alerts</Link><Link className="block px-4 py-2 hover:bg-soft" href="/candidate/saved">Saved jobs</Link>
             <Link className="block px-4 py-2 hover:bg-soft" href={isAdv ? "/advertise/dashboard" : "/advertise"}>{isAdv ? "Advertiser dashboard" : "Advertise with Kivora"}</Link>
             {p.isAdmin && <Link className="block px-4 py-2 hover:bg-soft" href="/admin">Admin</Link>}
             <form action={logout}><button className="block w-full px-4 py-2 text-left hover:bg-soft">Sign out</button></form></div></details>)

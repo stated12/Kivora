@@ -12,6 +12,7 @@ import { salaryText } from "@/components/JobCard";
 import Flash from "@/components/Flash";
 import Submit from "@/components/Pending";
 import { applyToJob, toggleSave, reportJob } from "../actions";
+import { responseNote } from "@/lib/response";
 import { SITE_URL } from "@/lib/env";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 const ET: Record<string, string> = { full_time: "FULL_TIME", part_time: "PART_TIME", contract: "CONTRACTOR", temporary: "TEMPORARY", freelance: "CONTRACTOR", internship: "INTERN", apprenticeship: "OTHER" };
 export default async function Page({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ e?: string; ok?: string }> }) {
-  const { slug } = await params; const sp = await searchParams; const j = await getPublicJob(slug); if (!j) notFound();
+  const { slug } = await params; const sp = await searchParams; const j = await getPublicJob(slug); if (!j) notFound(); const resp = j.source_type === "imported" ? null : await responseNote(j.org_id);
   const p = await getProfile(); const live = isLive(j);
   const isMember = p ? (await myOrgs(p.id)).some((o: any) => o.id === j.org_id) : false;
   if (!live && !isMember) notFound();
@@ -37,6 +38,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <Link href="/jobs" className="text-sm font-bold underline">← All jobs</Link>
     {!live && <p className="notice notice-info mt-3">Preview for your team: this job is "{j.status}" and is not visible to the public.</p>}
     <div className="mt-3 grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2">
+      {resp && <p className="text-xs font-semibold text-brand-dark">{resp}</p>}
       <div className="flex flex-wrap gap-1.5"><span className="chip">{label(EMP_TYPES, j.employment_type)}</span>{j.work_mode && <span className="chip">{label(WORK_MODES, j.work_mode)}</span>}{o.verification_status === "verified" ? <span className="chip chip-ok">Verified {o.kind === "agency" ? "agency" : "employer"}</span> : <span className="chip chip-warn">Not yet verified</span>}{j.cat && <span className="chip">{j.cat.name}</span>}</div>
       <h1 className="mt-3 text-3xl md:text-4xl">{j.title}</h1>
       <p className="mt-1 font-bold"><Link href={`/companies/${o.slug}`} className="underline">{o.name}</Link>{j.represents_client && j.client_name && <span className="ml-2 font-semibold text-muted">hiring for {j.client_name} (agency posting)</span>}</p>
