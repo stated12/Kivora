@@ -6,6 +6,8 @@ import { requireAdmin } from "@/lib/session";
 import { clean, num } from "@/lib/format";
 import { notifyOrg, audit } from "@/lib/notify";
 const bounce = (path: string, msg: string, ok = false): never => redirect(`${path}?${ok ? "ok" : "e"}=${encodeURIComponent(msg)}`);
+export async function approveOrg(fd: FormData) { fd.set("act", "verify"); return verifyOrg(fd); }
+export async function rejectOrg(fd: FormData) { fd.set("act", "reject"); return verifyOrg(fd); }
 export async function verifyOrg(fd: FormData) {
   const a = await requireAdmin(); const id = clean(fd.get("id"), 40), act = clean(fd.get("act"), 10), note = clean(fd.get("note"), 300) || null;
   if (act === "reject" && !note) bounce("/admin/orgs", "Give a reason when rejecting.");

@@ -21,5 +21,5 @@ export async function POST(req: Request) {
     const r = await createRzpOrder(price.total, ord.id, { kivora_order: ord.id, org: org.id, plan: plan.id });
     await db().from("orders").update({ rzp_order_id: r.id, receipt: ord.id }).eq("id", ord.id);
     return NextResponse.json({ orderId: r.id, keyId: rzpKeyId(), amount: price.total, currency: "INR", description: `${plan.name}: ${plan.posts} job post${plan.posts > 1 ? "s" : ""}`, prefill: { name: p.full_name || "", email: p.email || "", contact: p.phone || "" } });
-  } catch (e: any) { await db().from("orders").update({ status: "failed", meta: { error: String(e?.message || e).slice(0, 200) } }).eq("id", ord.id); return NextResponse.json({ error: "The payment provider could not start the payment. Please try again." }, { status: 502 }); }
+  } catch (e: any) { await db().from("orders").update({ status: "failed", meta: { error: String(e?.message || e).slice(0, 200) } }).eq("id", ord.id); const m = String(e?.message || e).slice(0, 160); return NextResponse.json({ error: `The payment provider refused to start the payment (${m}). ${/^401/.test(m) ? "The Razorpay key id and secret do not match or are for a different mode. Re-check them in Vercel and redeploy." : ""}` }, { status: 502 }); }
 }
