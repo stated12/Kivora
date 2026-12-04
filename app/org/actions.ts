@@ -73,7 +73,7 @@ export async function applicantStatus(fd: FormData) {
   const p = await requireUser("/org"); const appId = clean(fd.get("app"), 40), to = clean(fd.get("to"), 30), jobId = clean(fd.get("job"), 40);
   const { data, error } = await db().rpc("set_application_status", { p_app: appId, p_actor: p.id, p_to: to, p_note: clean(fd.get("note"), 300) });
   if (error || !data?.ok) redirect(`/org/jobs/${jobId}?e=${encodeURIComponent(data?.error === "bad_transition" ? "That step is not allowed from the current status." : data?.error === "forbidden" ? "You do not have access." : "Could not update.")}`);
-  if (!data.unchanged) await notify(data.candidate_id, { title: `Application update: ${to.replace(/_/g, " ")}`, body: clean(fd.get("note"), 200) || undefined, href: "/candidate/applications" });
+  if (!data.unchanged) await notify(data.candidate_id, { title: `Application update: ${to.replace(/_/g, " ")}`, body: clean(fd.get("note"), 200) || undefined, href: "/candidate/applications", email: true });
   revalidatePath(`/org/jobs/${jobId}`); redirect(`/org/jobs/${jobId}?ok=${encodeURIComponent("Status updated.")}#a-${appId}`);
 }
 export async function saveInternalNote(fd: FormData) {

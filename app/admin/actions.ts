@@ -132,7 +132,7 @@ export async function reviewCampaign(fd: FormData) {
   if (!data?.ok) bounce("/admin/ads", data?.error === "note_required" ? "A reason is required for this action." : "That action is not allowed for this campaign's current state.");
   await audit(a.id, "campaign_" + to, id, { note }); const { data: c } = await db().from("campaigns").select("name,advertiser:kv_advertisers(user_id)").eq("id", id).maybeSingle();
   const msg: Record<string, string> = { approved: "Your campaign is approved. It will run on its start date.", rejected: "Your campaign was not approved.", changes_requested: "Changes are needed before your campaign can run.", paused: "Your campaign was paused by Kivora.", cancelled: "Your campaign was cancelled by Kivora." };
-  await notify(c?.advertiser?.user_id, { title: msg[to] || "Campaign updated", body: note || c?.name, href: `/advertise/campaigns/${id}` }); revalidatePath("/admin/ads"); bounce("/admin/ads", "Done.", true);
+  await notify(c?.advertiser?.user_id, { title: msg[to] || "Campaign updated", body: note || c?.name, href: `/advertise/campaigns/${id}`, email: true }); revalidatePath("/admin/ads"); bounce("/admin/ads", "Done.", true);
 }
 export async function savePlacement(fd: FormData) {
   const a = await requireAdmin(); const id = clean(fd.get("id"), 40); const price = Math.round((num(fd.get("price")) || 0) * 100); const min = Math.floor(num(fd.get("min")) || 0), max = Math.floor(num(fd.get("max")) || 0), cap = Math.floor(num(fd.get("cap")) || 0);

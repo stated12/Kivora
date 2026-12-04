@@ -11,7 +11,7 @@ import { notify, notifyOrg, audit } from "@/lib/notify";
 const CLOSED = ["withdrawn", "rejected", "no_show", "offer_declined"];
 const go = (id: string, msg: string, ok = false): never => redirect(`/messages/${id}?${ok ? "ok" : "e"}=${encodeURIComponent(msg)}`);
 async function tell(acc: NonNullable<Awaited<ReturnType<typeof appAccess>>>, id: string, title: string, body?: string) {
-  const n = { title, body, href: `/messages/${id}` }; if (acc.side === "candidate") await notifyOrg(acc.a.job.org_id, n); else await notify(acc.a.candidate_id, n);
+  const n = { title, body, href: `/messages/${id}`, email: true }; if (acc.side === "candidate") await notifyOrg(acc.a.job.org_id, n); else await notify(acc.a.candidate_id, n);
 }
 export async function sendMessage(fd: FormData) {
   const p = await requireUser("/candidate/applications"); const id = clean(fd.get("id"), 40); const acc = await appAccess(id, p.id); if (!acc) redirect("/");

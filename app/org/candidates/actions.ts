@@ -15,5 +15,5 @@ export async function inviteCandidate(fd: FormData) {
   const { data: c } = await db().from("candidates").select("user_id,visible").eq("user_id", cid).maybeSingle(); if (!c || c.visible === false) back(qs, "That candidate is not available.");
   const { data: ex } = await db().from("applications").select("id").eq("job_id", jid).eq("candidate_id", cid).maybeSingle(); if (ex) back(qs, "That candidate has already applied.");
   const { error } = await db().from("invites").insert({ org_id: org.id, job_id: jid, candidate_id: cid, invited_by: p.id, message: cleanLong(fd.get("message"), 300) || null }); if (error) back(qs, /duplicate|unique/i.test(error.message) ? "You already invited this candidate to that job." : "Could not send the invitation.");
-  await notify(cid, { title: `${org.name} invited you to apply`, body: j.title, href: `/jobs/${j.slug}` }); await audit(p.id, "candidate_invited", cid, { job: jid }); back(qs, "Invitation sent. The candidate decides whether to apply.", true);
+  await notify(cid, { title: `${org.name} invited you to apply`, body: j.title, href: `/jobs/${j.slug}`, email: true }); await audit(p.id, "candidate_invited", cid, { job: jid }); back(qs, "Invitation sent. The candidate decides whether to apply.", true);
 }
