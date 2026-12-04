@@ -18,3 +18,8 @@ export async function fetchRzpPayment(paymentId: string) {
   const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth() }, cache: "no-store" }); if (!r.ok) return null; return (await r.json()) as any;
 }
 export const priceWithTax = (basePaise: number, tax: any) => { const rate = Number(tax?.rate_percent) || 0; if (!tax?.enabled || rate <= 0) return { total: basePaise, base: basePaise, tax: 0 }; if (tax.inclusive !== false) { const base = Math.round((basePaise * 100) / (100 + rate)); return { total: basePaise, base, tax: basePaise - base }; } const t = Math.round((basePaise * rate) / 100); return { total: basePaise + t, base: basePaise, tax: t }; };
+/** Full refund of a captured payment (used when an admin rejects a paid press release). The refund webhook is idempotent with our own bookkeeping. */
+export async function refundRzpPayment(paymentId: string, notes: Record<string, string> = {}) {
+  const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, { method: "POST", headers: { Authorization: auth(), "Content-Type": "application/json" }, body: JSON.stringify({ speed: "normal", notes }), cache: "no-store" });
+  const j: any = await r.json().catch(() => ({})); return r.ok && j.id ? { ok: true as const, id: j.id as string } : { ok: false as const, error: String(j?.error?.description || r.status) };
+}

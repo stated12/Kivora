@@ -1,3 +1,4 @@
+import { ADV_CATEGORIES } from "@/lib/ads";
 import Link from "next/link";
 import { COUNTRIES } from "@/lib/world";
 import { registerAdvertiser, addAdvertiserProfile } from "../actions";
@@ -11,6 +12,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const sp = await searchParams; const p = await getProfile(); if (p && (await myAdvertiser(p.id))) redirect("/advertise/dashboard");
   const biz = (<section className="card space-y-3 p-5"><h2 className="text-xl">About your business or brand</h2>
     <div><label className="label">Advertising as</label><select name="kind" className="input"><option value="business">A business or organisation</option><option value="individual">An individual</option></select></div>
+    <div><label className="label">What best describes you? *</label><select name="category" required defaultValue="" className="input"><option value="" disabled>Choose one</option>{ADV_CATEGORIES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
     <div><label className="label">Business or brand name *</label><input name="business_name" required maxLength={100} className="input" /></div>
     {!p && <div><label className="label">Contact person *</label><input name="contact_name" required maxLength={80} className="input" autoComplete="name" /></div>}
     {p && <input type="hidden" name="contact_name" value={p.full_name || p.email || "Advertiser"} />}

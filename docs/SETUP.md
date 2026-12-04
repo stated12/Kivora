@@ -51,3 +51,13 @@ Run `10_agency.sql` (or the full `00_kivora_ALL.sql`). Agencies manage clients a
 ## Email (Brevo)
 Run `11_email.sql`. In Vercel add: BREVO_API_KEY (an API key v3 from Brevo > SMTP & API > API Keys, NOT an SMTP key), EMAIL_FROM (a sender address verified in Brevo, ideally on your authenticated domain), EMAIL_FROM_NAME, CRON_SECRET (any long random string; Vercel Cron sends it automatically). Redeploy. Emails go out for messages, application updates, interview proposals, invitations, agency requests and campaign reviews, plus one daily job-alert digest at 09:00 IST. Caps: 250 emails/day overall (EMAIL_DAILY_CAP) and 8/day per person. Every email has an unsubscribe link; users can also switch emails on/off at /notifications. Failures never block the action: in-app notifications always work. Check delivery in Brevo's logs and in table kv_email_log.
 Alternative provider: set RESEND_API_KEY instead of BREVO_API_KEY (Resend free tier is 3,000/month, 100/day) and keep EMAIL_FROM on a domain verified in Resend.
+
+
+## Patch 22: Local Services, Press, advertiser types, claims and view statistics
+1. Run `supabase/00_kivora_ALL.sql` (or just `12_claims_stats.sql` then `13_local_press.sql`) in the Supabase SQL editor. Safe to re-run. It also creates the public `kv-portfolio` storage bucket for provider work photos; if that step is skipped create a PUBLIC bucket named `kv-portfolio`.
+2. **Local Services** (`/local`) is free for everyone. The database refuses any fee: `kv_settings` key `local` cannot hold a non-zero fee, and `kv_orders.kind` can only be `posts`, `campaign` or `press`.
+3. **Enquiry desk and managed listings**: in Admin > Local Services you see customer enquiries (call them, connect, mark contacted). Add real professionals (with their permission) one by one or paste up to 100 lines, then upload their work photos. Managed listings send enquiries to Kivora instead of to the professional. The page shows how many listings each service has (goal 5+).
+4. **Press** (`/press`): plans, benefits and coupons live in Admin > Press. Prices in the SQL are only starting values. Rejecting a paid release refunds it through the Razorpay API automatically (the admin sees if the refund failed).
+5. **Advertising**: new placements `ls_home`, `ls_list`, `ls_provider`, `press_list`; target Local Services categories in the campaign form; advertisers pick a category (institution, course creator, brand, tools, finance, property, local business...).
+6. **Bulk verification** of employers in Admin > Organisations. **Claim flow** for imported companies in Admin > Claims. **Job view statistics** on each job's employer page.
+7. Chat inside a Local Services request refreshes every few seconds; there is no extra service to set up.

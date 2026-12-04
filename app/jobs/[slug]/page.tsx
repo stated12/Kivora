@@ -13,6 +13,7 @@ import Flash from "@/components/Flash";
 import Submit from "@/components/Pending";
 import { applyToJob, toggleSave, reportJob } from "../actions";
 import { responseNote } from "@/lib/response";
+import JobViewBeacon from "@/components/JobViewBeacon";
 import { SITE_URL } from "@/lib/env";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -38,6 +39,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <Link href="/jobs" className="text-sm font-bold underline">← All jobs</Link>
     {!live && <p className="notice notice-info mt-3">Preview for your team: this job is "{j.status}" and is not visible to the public.</p>}
     <div className="mt-3 grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2">
+      {live && <JobViewBeacon id={j.id} />}
       {resp && <p className="text-xs font-semibold text-brand-dark">{resp}</p>}
       <div className="flex flex-wrap gap-1.5"><span className="chip">{label(EMP_TYPES, j.employment_type)}</span>{j.work_mode && <span className="chip">{label(WORK_MODES, j.work_mode)}</span>}{o.verification_status === "verified" ? <span className="chip chip-ok">Verified {o.kind === "agency" ? "agency" : "employer"}</span> : <span className="chip chip-warn">Not yet verified</span>}{j.cat && <span className="chip">{j.cat.name}</span>}</div>
       <h1 className="mt-3 text-3xl md:text-4xl">{j.title}</h1>

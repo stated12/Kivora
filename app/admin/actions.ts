@@ -150,3 +150,62 @@ export async function setAdvertiserStatus(fd: FormData) {
   const patch = act === "suspend" ? { status: "suspended", status_note: note } : act === "restore" ? { status: "active", status_note: null } : act === "verify" ? { verified: true } : { verified: false };
   const { error } = await db().from("advertisers").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id); if (error) bounce("/admin/ads", "Could not update."); await audit(a.id, "advertiser_" + act, id, { note }); revalidatePath("/admin/ads"); bounce("/admin/ads", "Done.", true);
 }
+
+/** Verify or reject many organisations at once. Organisations with a fraud flag, imported (unclaimed) ones, and ones already in that state are skipped on purpose: those need individual review. */
+export async function bulkOrgs(fd: FormData) {
+  const a = await requireAdmin(); const act = clean(fd.get("act"), 10), note = clean(fd.get("note"), 300) || null; const ids = Array.from(new Set(fd.getAll("ids").map((x) => clean(x as string, 40)).filter(Boolean))).slice(0, 200);
+  if (!ids.length) bounce("/admin/orgs", "Tick at least one organisation first."); if (!["verify", "reject"].includes(act)) bounce("/admin/orgs", "Unknown action."); if (act === "reject" && !note) bounce("/admin/orgs", "Give a reason when rejecting.");
+  const { data: orgs } = await db().from("organisations").select("id,verification_status,claimed").in("id", ids); const { data: fr } = await db().from("fraud_signals").select("org_id").in("org_id", ids); const flagged = new Set((fr || []).map((f: any) => f.org_id));
+  const target = (orgs || []).filter((o: any) => o.claimed !== false && !flagged.has(o.id) && o.verification_status !== (act === "verify" ? "verified" : "rejected")); const skipped = ids.length - target.length;
+  if (!target.length) bounce("/admin/orgs", `Nothing changed: ${skipped} skipped (already in that state, flagged, or imported).`);
+  const now = new Date().toISOString(); const patch = act === "verify" ? { verification_status: "verified", verified_at: now, verification_note: note } : { verification_status: "rejected", verification_note: note };
+  const { error } = await db().from("organisations").update(patch).in("id", target.map((o: any) => o.id)); if (error) bounce("/admin/orgs", "Could not update.");
+  await audit(a.id, act === "verify" ? "orgs_bulk_verified" : "orgs_bulk_rejected", "bulk", { count: target.length, ids: target.map((o: any) => o.id), note });
+  await Promise.all(target.map((o: any) => notifyOrg(o.id, { title: act === "verify" ? "Your organisation is verified" : "Verification not approved", body: note || undefined, href: "/org/settings", email: true })));
+  revalidatePath("/admin/orgs"); bounce("/admin/orgs", `${target.length} ${act === "verify" ? "verified" : "rejected"}${skipped ? `, ${skipped} skipped (already in that state, flagged, or imported)` : ""}.`, true);
+}
+
+export async function decideClaim(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40), act = clean(fd.get("act"), 10), note = clean(fd.get("note"), 300) || null;
+  if (act === "approve") { const { data } = await db().rpc("approve_claim", { p_claim: id, p_admin: a.id }); if (!data?.ok) bounce("/admin/claims", data?.error === "already_claimed" ? "That company was already claimed." : "That claim can no longer be approved."); await notify(data.user_id, { title: `You now manage ${data.org} on Kivora`, body: "Complete verification in Organisation settings to start posting.", href: "/org/settings", email: true }); revalidatePath("/admin/claims"); bounce("/admin/claims", "Approved. The company is handed over, still unverified.", true); }
+  if (act !== "reject") bounce("/admin/claims", "Unknown action."); if (!note) bounce("/admin/claims", "Give a reason when rejecting.");
+  const { data } = await db().from("org_claims").update({ status: "rejected", review_note: note, reviewed_by: a.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("user_id"); if (!data?.length) bounce("/admin/claims", "That claim can no longer be changed.");
+  await notify(data[0].user_id, { title: "Your company claim was not approved", body: note || undefined, href: "/hire", email: true }); await audit(a.id, "claim_rejected", id, { note }); revalidatePath("/admin/claims"); bounce("/admin/claims", "Rejected.", true);
+}
+
+export async function adminProvider(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40), act = clean(fd.get("act"), 12), note = clean(fd.get("note"), 300) || null;
+  const { data: p } = await db().from("ls_providers").select("id,user_id,display_name").eq("id", id).maybeSingle(); if (!p) bounce("/admin/local", "Provider not found.");
+  if (act === "badge_on" || act === "badge_off") { await db().from("ls_providers").update({ badge: act === "badge_on" ? "checked" : null }).eq("id", id); await audit(a.id, "ls_" + act, id); bounce("/admin/local", act === "badge_on" ? "Checked badge added (free)." : "Badge removed.", true); }
+  if (!["active", "paused", "removed"].includes(act)) bounce("/admin/local", "Unknown action."); if (act === "removed" && !note) bounce("/admin/local", "Give a reason when removing a listing.");
+  await db().from("ls_providers").update({ status: act, admin_note: note, updated_at: new Date().toISOString() }).eq("id", id); await audit(a.id, "ls_provider_" + act, id, { note });
+  if (act !== "active") await notify(p.user_id, { title: act === "removed" ? "Your Local Services listing was removed" : "Your Local Services listing was paused", body: note || undefined, href: "/local/dashboard", email: true }); revalidatePath("/admin/local"); bounce("/admin/local", "Updated.", true);
+}
+export async function resolveLsReport(fd: FormData) { const a = await requireAdmin(); await db().from("ls_reports").update({ status: "resolved" }).eq("id", clean(fd.get("id"), 40)); await audit(a.id, "ls_report_resolved", clean(fd.get("id"), 40)); revalidatePath("/admin/local"); bounce("/admin/local", "Report closed.", true); }
+export async function hideReview(fd: FormData) { const a = await requireAdmin(); const id = clean(fd.get("id"), 40); await db().from("ls_reviews").update({ status: "hidden" }).eq("id", id); await audit(a.id, "ls_review_hidden", id); bounce("/admin/local", "Review hidden.", true); }
+
+export async function enquiryStatus(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40), to = clean(fd.get("to"), 10); if (!["new", "contacted", "closed"].includes(to)) bounce("/admin/local", "Unknown status.");
+  await db().from("ls_enquiries").update({ status: to, admin_note: clean(fd.get("note"), 300) || null }).eq("id", id); await audit(a.id, "ls_enquiry_" + to, id); revalidatePath("/admin/local"); bounce("/admin/local", "Updated.", true);
+}
+async function managedRow(adminId: string, f: { name: string; cat: string; city: string; phone: string; headline: string; years: number | null; state?: string; country: string; about?: string; slug: string }) {
+  return db().from("ls_providers").insert({ user_id: adminId, managed: true, slug: f.slug, display_name: f.name, category_slug: f.cat, headline: f.headline, about: f.about || null, city: f.city, state: f.state || null, country: f.country, years_exp: f.years, phone: f.phone, languages: [] });
+}
+export async function addManaged(fd: FormData) {
+  const a = await requireAdmin(); if (fd.get("consent") !== "on") bounce("/admin/local", "Confirm you have this professional's permission to list them."); const { slugify, randomSuffix, isPhone, normPhone } = await import("@/lib/format"); const { isCountry } = await import("@/lib/world");
+  const name = clean(fd.get("name"), 60), cat = clean(fd.get("category_slug"), 40), city = clean(fd.get("city"), 60), phone = normPhone(clean(fd.get("phone"), 20)), headline = clean(fd.get("headline"), 120), country = clean(fd.get("country"), 2).toUpperCase() || "IN"; const y = num(fd.get("years_exp"));
+  if (name.length < 2 || headline.length < 10 || city.length < 2 || !isPhone(phone) || !isCountry(country)) bounce("/admin/local", "Name, headline (10+ characters), city, country and a valid phone with country code are required.");
+  const { error } = await managedRow(a.id, { name, cat, city, phone, headline, years: y == null ? null : Math.round(y), state: clean(fd.get("state"), 60), country, about: clean(fd.get("about"), 1500), slug: `${slugify(name + " " + city) || "provider"}-${randomSuffix()}` }); if (error) bounce("/admin/local", "Could not add. Check the category."); await audit(a.id, "ls_managed_added", name); revalidatePath("/local"); bounce("/admin/local", "Added. Open the listing to upload work photos.", true);
+}
+/** Paste one professional per line: name, category, city, phone, years, headline. Only for people who agreed to be listed. */
+export async function importManaged(fd: FormData) {
+  const a = await requireAdmin(); if (fd.get("consent") !== "on") bounce("/admin/local", "Confirm you have each professional's permission to list them."); const { slugify, randomSuffix, isPhone, normPhone } = await import("@/lib/format"); const { isCountry } = await import("@/lib/world");
+  const country = clean(fd.get("country"), 2).toUpperCase() || "IN"; if (!isCountry(country)) bounce("/admin/local", "Choose a country."); const { data: cats } = await db().from("ls_categories").select("slug,name"); const lines = String(fd.get("rows") || "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 100); let ok = 0; const bad: string[] = [];
+  for (const [i, l] of lines.entries()) { const p = l.split(",").map((x) => x.trim()); const [name, c, city, ph, yrs, ...rest] = p; const catRow = (cats || []).find((x: any) => x.slug === (c || "").toLowerCase() || x.name.toLowerCase() === (c || "").toLowerCase()); const phone = normPhone(ph || ""); const headline = rest.join(", ").slice(0, 120); const y = yrs ? Number(yrs) : NaN;
+    if (!name || name.length < 2 || !catRow || !city || !isPhone(phone) || headline.length < 10) { bad.push(String(i + 1)); continue; } const { error } = await managedRow(a.id, { name: name.slice(0, 60), cat: catRow.slug, city: city.slice(0, 60), phone, headline, years: Number.isFinite(y) ? Math.min(70, Math.max(0, Math.round(y))) : null, country, slug: `${slugify(name + " " + city) || "provider"}-${randomSuffix()}` }); if (error) bad.push(String(i + 1)); else ok++; }
+  await audit(a.id, "ls_managed_import", String(ok), { bad }); revalidatePath("/local"); bounce("/admin/local", `${ok} added.${bad.length ? ` Lines not added (check category, phone, headline): ${bad.slice(0, 20).join(", ")}.` : ""}`, ok > 0);
+}
+export async function adminAddPortfolio(fd: FormData) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40); const { count } = await db().from("ls_portfolio").select("id", { count: "exact", head: true }).eq("provider_id", id); if ((count || 0) >= 12) bounce("/admin/local", "That listing already has 12 photos.");
+  const { uploadAdImage } = await import("@/lib/ads"); const up = await uploadAdImage(fd.get("image"), id, "kv-portfolio"); if (up.error || !up.path) bounce("/admin/local", up.error || "Choose a photo."); await db().from("ls_portfolio").insert({ provider_id: id, path: up.path, caption: clean(fd.get("caption"), 140) || null }); await audit(a.id, "ls_portfolio_added", id); bounce("/admin/local", "Photo added.", true);
+}

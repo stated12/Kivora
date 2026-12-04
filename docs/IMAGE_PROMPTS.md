@@ -13,3 +13,6 @@ No readable text, logos or real people's likenesses in any image.
 | for-agencies | Home card | 16:9 | A small team of recruiters collaborating around a laptop in a bright Indian office, candid, diverse, no readable text |
 | hire-hero | /hire | 4:3 | Realistic photo of a small-business owner interviewing a candidate across a desk in a bright Indian office, friendly, natural light, no text, navy and orange accents |
 | agency-hero | /agencies | 4:3 | Two recruiters reviewing a candidate shortlist on a laptop together in a modern Indian office, collaborative, natural light, no readable text, navy and orange accents |
+
+## Illustrations
+The site now ships with original vector illustrations (components/Art.tsx) as the default picture for every slot, so no slot looks empty. A real photo placed in `public/images/<name>.jpg` replaces the illustration automatically. New slot: `for-pros` (an electrician smiling beside a toolbox at a customer's home doorway in India, natural light, candid, no readable text).

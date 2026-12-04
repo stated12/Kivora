@@ -5,7 +5,7 @@ import Submit from "@/components/Pending";
 import ImageInput from "@/components/ImageInput";
 import { rupees } from "@/lib/format";
 const CTAS = ["Learn more", "Apply now", "Visit site", "See jobs", "Contact us", "Get started"];
-export default function CampaignForm({ c, placements, cats }: { c?: any; placements: any[]; cats: { slug: string; name: string }[] }) {
+export default function CampaignForm({ c, placements, cats, lsCats = [] }: { c?: any; placements: any[]; cats: { slug: string; name: string }[]; lsCats?: { slug: string; name: string }[] }) {
   const t = c?.targeting || {}; const today = new Date().toISOString().slice(0, 10);
   return (<form action={saveCampaign} encType="multipart/form-data" className="mt-4 space-y-4">{c && <input type="hidden" name="id" value={c.id} />}
     <section className="card space-y-3 p-5"><h2 className="text-xl">Campaign</h2>
@@ -25,6 +25,7 @@ export default function CampaignForm({ c, placements, cats }: { c?: any; placeme
       <p className="text-xs text-muted">The campaign runs from the start of the start date to the end of the last day, in the time zone you choose. The price is a fixed daily rate: no bidding, no surprise charges.</p></section>
     <section className="card space-y-3 p-5"><h2 className="text-xl">Targeting (optional)</h2><p className="text-sm text-muted">Leave empty to show to everyone. Country is the country of the page the visitor is looking at (for example the country filter in job search). Nothing about individual people is used.</p>
       <div><label className="label">Countries</label><select name="countries" multiple size={6} defaultValue={t.countries || []} className="input">{COUNTRIES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
-      <div><label className="label">Job categories</label><select name="categories" multiple size={6} defaultValue={t.categories || []} className="input">{cats.map((k) => <option key={k.slug} value={k.slug}>{k.name}</option>)}</select></div></section>
+      <div><label className="label">Job categories</label><select name="categories" multiple size={6} defaultValue={t.categories || []} className="input">{cats.map((k) => <option key={k.slug} value={k.slug}>{k.name}</option>)}</select></div>
+      <div><label className="label">Local Services categories</label><select name="categories" multiple size={6} defaultValue={t.categories || []} className="input">{lsCats.map((k) => <option key={k.slug} value={`ls:${k.slug}`}>{k.name}</option>)}</select><p className="mt-1 text-xs text-muted">For the Local Services placements. For example a tools brand can target only Electrician and Plumber pages.</p></div></section>
     <Submit className="btn btn-primary w-full" pending="Saving...">Save and see price</Submit></form>);
 }

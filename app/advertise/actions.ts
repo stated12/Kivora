@@ -8,12 +8,12 @@ import { clean, isPhone, normPhone } from "@/lib/format";
 import { isCountry, isTimezone } from "@/lib/world";
 import { requireUser, requireAdvertiser, myAdvertiser } from "@/lib/session";
 import { notify, audit } from "@/lib/notify";
-import { safeUrl, uploadAdImage } from "@/lib/ads";
+import { safeUrl, uploadAdImage, ADV_CATEGORIES } from "@/lib/ads";
 const go = (path: string, msg: string, ok = false): never => redirect(`${path}${path.includes("?") ? "&" : "?"}${ok ? "ok" : "e"}=${encodeURIComponent(msg)}`);
 const KINDS = ["individual", "business"];
 function advFields(fd: FormData) {
   const kind = KINDS.includes(String(fd.get("kind"))) ? String(fd.get("kind")) : "business"; const country = clean(fd.get("country"), 2).toUpperCase();
-  return { kind, business_name: clean(fd.get("business_name"), 100), contact_name: clean(fd.get("contact_name"), 80), country, city: clean(fd.get("city"), 60) || null, address: clean(fd.get("address"), 200) || null, tax_id: clean(fd.get("tax_id"), 30) || null, website: (() => { const w = clean(fd.get("website"), 200); return w ? safeUrl(w) : null; })() };
+  const cat = clean(fd.get("category"), 30); return { ...(ADV_CATEGORIES.some((c) => c[0] === cat) ? { category: cat } : {}), kind, business_name: clean(fd.get("business_name"), 100), contact_name: clean(fd.get("contact_name"), 80), country, city: clean(fd.get("city"), 60) || null, address: clean(fd.get("address"), 200) || null, tax_id: clean(fd.get("tax_id"), 30) || null, website: (() => { const w = clean(fd.get("website"), 200); return w ? safeUrl(w) : null; })() };
 }
 const advError = (f: ReturnType<typeof advFields>) => f.business_name.length < 2 ? "Enter your business or brand name." : f.contact_name.length < 2 ? "Enter a contact name." : !isCountry(f.country) ? "Choose your country." : null;
 /** New person: creates the account AND the advertiser profile. No organisation or vacancy is involved. */
