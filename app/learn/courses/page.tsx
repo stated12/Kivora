@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { searchCourses, labelsFor, LEVELS, MODES } from "@/lib/learn";
+import { ensureStarterCourses } from "@/lib/learn-starter";
 export const metadata = { title: "Courses", description: "Search free and paid courses from official providers and Kivora-hosted trainers." };
 export const dynamic = "force-dynamic";
 type SP = { q?: string; cat?: string; fee?: string; mode?: string; level?: string; cert?: string; src?: string; hosting?: string; page?: string };
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams; const [r, { data: cats }, { data: srcs }] = await Promise.all([searchCourses({ ...sp, page: Number(sp.page) || 1 }), db().from("le_categories").select("slug,name").eq("active", true).order("sort"), db().from("le_sources").select("key,name").eq("enabled", true).order("sort")]);
+  const sp = await searchParams; await ensureStarterCourses(); const [r, { data: cats }, { data: srcs }] = await Promise.all([searchCourses({ ...sp, page: Number(sp.page) || 1 }), db().from("le_categories").select("slug,name").eq("active", true).order("sort"), db().from("le_sources").select("key,name").eq("enabled", true).order("sort")]);
   const qs = (o: Record<string, string | number>) => { const u = new URLSearchParams(); Object.entries({ ...sp, ...o }).forEach(([k, v]) => { if (v) u.set(k, String(v)); }); return "/learn/courses?" + u.toString(); };
   const sel = (n: string, opts: [string, string][], ph: string) => <select name={n} defaultValue={(sp as any)[n] || ""} className="input" aria-label={ph}><option value="">{ph}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
   return (<div className="wrap py-8"><h1 className="text-3xl">Courses</h1>

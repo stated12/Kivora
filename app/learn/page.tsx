@@ -2,10 +2,12 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import Image from "next/image";
 import LearnBrand from "@/components/LearnBrand";
+import { ensureStarterCourses } from "@/lib/learn-starter";
 export const metadata = { title: "Learn & Earn", description: "Learn a skill, show what you can do, find work, and grow. Courses from official providers, credentials you control, jobs, local services, mentors and freelance projects on Kivora." };
 export const dynamic = "force-dynamic";
 const STEPS = ["Learn", "Build skills", "Show your ability", "Get credentials", "Find opportunities", "Start work", "Earn", "Grow"];
 export default async function Page() {
+  await ensureStarterCourses();
   const [{ data: cats }, { data: srcs }, { count }] = await Promise.all([db().from("le_categories").select("slug,name").eq("active", true).order("sort"), db().from("le_sources").select("key,name,catalogue_url,terms_note,last_count,method").eq("enabled", true).neq("key", "csv").neq("key", "provider").order("sort"), db().from("le_courses").select("id", { count: "exact", head: true }).eq("status", "active")]);
   return (<div className="wrap py-8"><LearnBrand />
     <Image src="/images/learn/nari-shakti-banner.jpg" alt="Orivana Nari Shakti: Dignity, Independence, Leadership" width={1200} height={800} className="mt-4 w-full rounded-2xl border border-line" priority /><h1 className="mt-6 text-3xl md:text-4xl">Learn a skill. Prove it. Find work. Earn.</h1>
