@@ -7,6 +7,7 @@ import { clean, cleanLong } from "@/lib/format";
 import { notify } from "@/lib/notify";
 import { lAudit, httpsUrl } from "@/lib/learn";
 import { runSource, importCsv, checkLinks } from "@/lib/learn-sync";
+import { seedStarterCourses } from "@/lib/learn-starter";
 const back = (t: string, msg: string, ok = true): never => redirect(`/admin/learn?t=${t}&${ok ? "ok" : "e"}=${encodeURIComponent(msg)}`);
 const done = () => { revalidatePath("/learn"); revalidatePath("/learn/courses"); };
 const id40 = (fd: FormData, k = "id") => clean(fd.get(k), 40);
@@ -35,3 +36,5 @@ export async function addResource(fd: FormData) { const a = await requireAdmin()
 export async function deleteResource(fd: FormData) { const a = await requireAdmin(); await db().from("le_resources").delete().eq("id", id40(fd)); await lAudit(a.id, "resource_deleted", id40(fd)); back("resources", "Deleted."); }
 export async function saveCategory(fd: FormData) { const a = await requireAdmin(); const slug = clean(fd.get("slug"), 40).toLowerCase(), name = clean(fd.get("name"), 100); if (!/^[a-z0-9-]{2,40}$/.test(slug) || name.length < 2) back("categories", "Slug: letters, numbers, dashes. Add a name.", false); await db().from("le_categories").upsert({ slug, name, family: clean(fd.get("family"), 40) || null, active: fd.get("retire") !== "1" }, { onConflict: "slug" }); await lAudit(a.id, "category_saved", slug); done(); back("categories", "Saved."); }
 export async function retireCategory(fd: FormData) { const a = await requireAdmin(); await db().from("le_categories").update({ active: fd.get("on") === "1" }).eq("slug", clean(fd.get("slug"), 40)); await lAudit(a.id, "category_toggled", clean(fd.get("slug"), 40)); done(); back("categories", "Saved."); }
+
+export async function loadStarterCourses() { const a = await requireAdmin(); const r = await seedStarterCourses(); await lAudit(a.id, "starter_courses_loaded", undefined, { added: r.added, skipped: r.skipped, errors: r.errs.length }); done(); back("import", r.errs.length ? `Added ${r.added}, skipped ${r.skipped}. Problems: ${r.errs.slice(0, 3).join("; ")}` : `Done. ${r.added} courses added, ${r.skipped} already there. They are live now.`, !r.errs.length); }

@@ -11,7 +11,7 @@ const done = () => { revalidatePath("/press"); revalidatePath("/press/pricing");
 async function reviewPressAs(fd: FormData, act: string) {
   const a = await requireAdmin(); const id = clean(fd.get("id"), 40), note = clean(fd.get("note"), 400) || null; const P = "/admin/press";
   if (!["approve", "reject", "takedown"].includes(act)) bounce(P, "Unknown action."); if (act !== "approve" && !note) bounce(P, "Give a reason for the person.");
-  const { data } = await db().rpc("press_set_status", { p_id: id, p_to: act === "approve" ? "approved" : act === "reject" ? "rejected" : "withdrawn", p_admin: a.id, p_note: note }); if (!data?.ok) bounce(P, "That release can no longer be changed.");
+  const { data } = await db().rpc("press_set_status", { p_id: id, p_to: act === "approve" ? "approved" : act === "reject" ? "rejected" : "withdrawn", p_admin: a.id, p_note: note }); if (!data?.ok) { const { data: cur } = await db().from("press_releases").select("status,slug").eq("id", id).maybeSingle(); const st = cur?.status; bounce(P, !cur ? "That release was not found. Refresh the page." : st === "approved" && act === "approve" ? "Already approved and live. See the Published list below." : st === "approved" ? "It is live. Use Take down in the Published list." : `It is already ${st}. Refresh the page.`, st === "approved" && act === "approve"); }
   if (act === "approve") { await notify(data.user_id, { title: "Your press release is live", body: data.title, href: `/press/${data.slug}`, email: true }); done(); bounce(P, "Approved and published.", true); }
   let refundMsg = "";
   if (act === "reject" && data.paid && data.order_id) {
