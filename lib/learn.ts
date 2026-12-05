@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { supabaseUrl } from "./env";
 import { safeUrl } from "./ads";
-export const pubUrl = (bucket: string, path?: string | null) => (path ? `${supabaseUrl()}/storage/v1/object/public/${bucket}/${path}` : "");
+export const pubUrl = (bucket: string, path?: string | null) => (path ? `/api/img/${bucket}/${path}` : "");
 export const LEVELS: [string, string][] = [["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"], ["all", "All levels"]];
 export const MODES: [string, string][] = [["online", "Online"], ["offline", "In person"], ["hybrid", "Hybrid"]];
 export const PROVIDER_KINDS: [string, string][] = [["university", "University"], ["college", "College"], ["school", "School"], ["vocational", "Vocational centre"], ["institute", "Training institute"], ["trainer", "Independent trainer"], ["association", "Industry association"], ["ngo", "NGO"], ["corporate", "Corporate training"]];

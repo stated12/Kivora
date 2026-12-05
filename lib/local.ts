@@ -9,4 +9,4 @@ export const REQ_STATUS: Record<string, string> = { pending: "Waiting for reply"
 export const FREE_POINTS = ["No registration fee", "No listing fee", "No subscription", "No paid verification", "No booking commission", "Free to browse, contact and send requests"];
 export const lsAd = (slug?: string | null) => (slug ? `ls:${slug}` : null);
 import { supabaseUrl } from "./env";
-export const portfolioUrl = (path: string | null | undefined) => (path ? `${supabaseUrl()}/storage/v1/object/public/kv-portfolio/${path}` : null);
+export const portfolioUrl = (path: string | null | undefined) => (path ? `/api/img/kv-portfolio/${path}` : null);

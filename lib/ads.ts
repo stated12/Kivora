@@ -3,7 +3,7 @@ import { db } from "./db";
 import { supabaseService, supabaseUrl } from "./env";
 export const AD_BUCKET = "kv-ads";
 const secret = () => createHmac("sha256", supabaseService() || "dev").update("kivora-ads-v1").digest();
-export const adImageUrl = (path: string | null | undefined) => (path ? `${supabaseUrl()}/storage/v1/object/public/${AD_BUCKET}/${path}` : null);
+export const adImageUrl = (path: string | null | undefined) => (path ? `/api/img/${AD_BUCKET}/${path}` : null);
 /** Signed token handed out only when an ad is actually served. Impressions and clicks without a valid, unexpired token are ignored. */
 export function adToken(campaignId: string, ttlMs = 30 * 60 * 1000) { const exp = Date.now() + ttlMs; return `${exp}.${createHmac("sha256", secret()).update(`${campaignId}.${exp}`).digest("hex").slice(0, 32)}`; }
 export function adTokenOk(campaignId: string, token: string) {
@@ -25,7 +25,8 @@ export async function uploadAdImage(file: FormDataEntryValue | null, folder: str
   if (f.size > 1024 * 1024) return { error: "The image is larger than 1 MB." };
   const buf = Buffer.from(await f.arrayBuffer()); const t = sniff(buf); if (!t || !IMG.includes(t) || (f.type && !IMG.includes(f.type))) return { error: "Upload a JPG, PNG or WebP image." };
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${t === "image/jpeg" ? "jpg" : t.split("/")[1]}`;
-  const { error } = await db().storage.from(bucket).upload(path, buf, { contentType: t, upsert: false });
+  let { error } = await db().storage.from(bucket).upload(path, buf, { contentType: t, upsert: false });
+  if (error && /not found|does not exist/i.test(error.message)) { await db().storage.createBucket(bucket, { public: true }).catch(() => null); ({ error } = await db().storage.from(bucket).upload(path, buf, { contentType: t, upsert: false })); }
   if (error) { console.error("[ads upload]", error.message); return { error: "Upload failed. Please try again." }; } return { path };
 }
 export type Served = { id: string; headline: string; body: string | null; cta_label: string; creative_path: string | null; advertiser: string; token: string };
