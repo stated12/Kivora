@@ -3,13 +3,15 @@ import { db } from "@/lib/db";
 import Image from "next/image";
 import LearnBrand from "@/components/LearnBrand";
 import { ensureStarterCourses } from "@/lib/learn-starter";
+import { getProfile } from "@/lib/session";
 export const metadata = { title: "Learn & Earn", description: "Learn a skill, show what you can do, find work, and grow. Courses from official providers, credentials you control, jobs, local services, mentors and freelance projects on Kivora." };
 export const dynamic = "force-dynamic";
 const STEPS = ["Learn", "Build skills", "Show your ability", "Get credentials", "Find opportunities", "Start work", "Earn", "Grow"];
 export default async function Page() {
   await ensureStarterCourses();
-  const [{ data: cats }, { data: srcs }, { count }] = await Promise.all([db().from("le_categories").select("slug,name").eq("active", true).order("sort"), db().from("le_sources").select("key,name,catalogue_url,terms_note,last_count,method").eq("enabled", true).neq("key", "csv").neq("key", "provider").order("sort"), db().from("le_courses").select("id", { count: "exact", head: true }).eq("status", "active")]);
-  return (<div className="wrap py-8"><LearnBrand />
+  const me = await getProfile().catch(() => null);
+  const [{ data: cats, error: catErr }, { data: srcs }, { count }] = await Promise.all([db().from("le_categories").select("slug,name").eq("active", true).order("sort"), db().from("le_sources").select("key,name,catalogue_url,terms_note,last_count,method").eq("enabled", true).neq("key", "csv").neq("key", "provider").order("sort"), db().from("le_courses").select("id", { count: "exact", head: true }).eq("status", "active")]);
+  return (<div className="wrap py-8">{me?.isAdmin && (catErr || !cats?.length) && <p className="notice notice-bad mb-4 text-sm">Admin note: the Learn & Earn tables are missing or empty in the database this site uses{catErr ? ` (${catErr.message.slice(0, 80)})` : ""}. Open the Supabase project that matches this site and run 15_learn_a.sql then 15_learn_b.sql. Courses load by themselves after that.</p>}<LearnBrand />
     <Image src="/images/learn/nari-shakti-banner.jpg" alt="Orivana Nari Shakti: Dignity, Independence, Leadership" width={1200} height={800} className="mt-4 w-full rounded-2xl border border-line" priority /><h1 className="mt-6 text-3xl md:text-4xl">Learn a skill. Prove it. Find work. Earn.</h1>
     <p className="mt-2 max-w-2xl text-muted">One Kivora profile for learning, jobs, freelancing and local services. Learning is free to discover. Applying for jobs is free. Nobody pays to be listed.</p>
     <ol className="mt-5 flex flex-wrap gap-2 text-xs font-extrabold">{STEPS.map((s, i) => <li key={s} className="chip">{i + 1}. {s}</li>)}</ol>
