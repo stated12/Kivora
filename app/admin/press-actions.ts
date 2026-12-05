@@ -8,8 +8,8 @@ import { notify, audit } from "@/lib/notify";
 import { refundRzpPayment, rzpConfigured } from "@/lib/razorpay";
 const bounce = (path: string, msg: string, ok = false): never => redirect(`${path}${path.includes("?") ? "&" : "?"}${ok ? "ok" : "e"}=${encodeURIComponent(msg)}`);
 const done = () => { revalidatePath("/press"); revalidatePath("/press/pricing"); revalidatePath("/"); };
-export async function reviewPress(fd: FormData) {
-  const a = await requireAdmin(); const id = clean(fd.get("id"), 40), act = clean(fd.get("act"), 10), note = clean(fd.get("note"), 400) || null; const P = "/admin/press";
+async function reviewPressAs(fd: FormData, act: string) {
+  const a = await requireAdmin(); const id = clean(fd.get("id"), 40), note = clean(fd.get("note"), 400) || null; const P = "/admin/press";
   if (!["approve", "reject", "takedown"].includes(act)) bounce(P, "Unknown action."); if (act !== "approve" && !note) bounce(P, "Give a reason for the person.");
   const { data } = await db().rpc("press_set_status", { p_id: id, p_to: act === "approve" ? "approved" : act === "reject" ? "rejected" : "withdrawn", p_admin: a.id, p_note: note }); if (!data?.ok) bounce(P, "That release can no longer be changed.");
   if (act === "approve") { await notify(data.user_id, { title: "Your press release is live", body: data.title, href: `/press/${data.slug}`, email: true }); done(); bounce(P, "Approved and published.", true); }
@@ -20,9 +20,12 @@ export async function reviewPress(fd: FormData) {
   }
   await notify(data.user_id, { title: act === "reject" ? "Your press release was not approved" : "Your press release was taken down", body: note || undefined, href: `/press/mine/${id}`, email: true }); done(); bounce(P, (act === "reject" ? "Rejected." : "Taken down.") + refundMsg, !refundMsg.includes("FAILED"));
 }
+export async function approvePress(fd: FormData) { return reviewPressAs(fd, "approve"); }
+export async function rejectPress(fd: FormData) { return reviewPressAs(fd, "reject"); }
+export async function takedownPress(fd: FormData) { return reviewPressAs(fd, "takedown"); }
 function planFields(fd: FormData) {
   const n = (k: string, d: number, lo = 0, hi = 100000) => Math.min(hi, Math.max(lo, Math.round(num(fd.get(k)) ?? d))); const rupees = num(fd.get("price")); const maxm = num(fd.get("max_per_month"));
-  return { name: clean(fd.get("name"), 60), tagline: clean(fd.get("tagline"), 100) || null, description: cleanLong(fd.get("description"), 400) || null, price_paise: Math.round(Math.max(0, rupees ?? 0) * 100), active: fd.get("active") === "on", highlight: fd.get("highlight") === "on", sort: n("sort", 0, -1000, 1000), max_per_month: maxm && maxm > 0 ? Math.round(maxm) : null, visible_days: n("visible_days", 365, 1, 3650), featured_days: n("featured_days", 0, 0, 3650), homepage_days: n("homepage_days", 0, 0, 3650), priority_review: fd.get("priority_review") === "on", analytics: clean(fd.get("analytics"), 6) === "full" ? "full" : "views", max_words: n("max_words", 600, 100, 5000), cta_label: clean(fd.get("cta_label"), 40) || null, updated_at: new Date().toISOString() };
+  return { name: clean(fd.get("name"), 60), tagline: clean(fd.get("tagline"), 100) || null, description: cleanLong(fd.get("description"), 400) || null, price_paise: Math.round(Math.max(0, rupees ?? 0) * 100), active: fd.get("active") === "on", highlight: fd.get("highlight") === "on", sort: n("sort", 0, -1000, 1000), max_per_month: maxm && maxm > 0 ? Math.round(maxm) : null, visible_days: n("visible_days", 365, 1, 3650), featured_days: n("featured_days", 0, 0, 3650), homepage_days: n("homepage_days", 0, 0, 3650), priority_review: fd.get("priority_review") === "on", analytics: clean(fd.get("analytics"), 6) === "full" ? "full" : "views", max_words: n("max_words", 600, 100, 5000), max_images: n("max_images", 0, 0, 5), cta_label: clean(fd.get("cta_label"), 40) || null, updated_at: new Date().toISOString() };
 }
 export async function savePlan(fd: FormData) {
   const a = await requireAdmin(); const P = "/admin/press/plans"; const code = clean(fd.get("code"), 30).toLowerCase(), isNew = fd.get("new") === "1"; const f = planFields(fd); if (!/^[a-z0-9-]{2,30}$/.test(code)) bounce(P, "Plan code: 2 to 30 letters, numbers or dashes."); if (f.name.length < 2) bounce(P, "Give the plan a name.");

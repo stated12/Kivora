@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Btn from "@/components/Btn";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { REQ_STATUS } from "@/lib/local";
@@ -15,8 +16,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       {r.status === "declined" && r.decline_reason && <p className="mt-1 text-muted">Reason: {r.decline_reason}</p>}
       {["pending", "accepted", "completed"].includes(r.status) && <p className="mt-2"><Link href={`/local/chat/${r.id}`} className="btn btn-line btn-sm">Open chat</Link></p>}
       {["accepted", "completed"].includes(r.status) && <p className="mt-2 font-bold">Phone: <a href={`tel:${r.prov?.phone}`} className="underline">{r.prov?.phone}</a> <span className="font-normal text-muted">Agree price and time directly.</span></p>}
-      {r.status === "accepted" && <form action={decideRequest} className="mt-2 flex gap-2"><input type="hidden" name="id" value={r.id} /><input type="hidden" name="from" value="seeker" /><button name="to" value="completed" className="btn btn-ok btn-sm">Job is done</button><button name="to" value="cancelled" className="btn btn-line btn-sm">Cancel</button></form>}
-      {r.status === "pending" && <form action={decideRequest} className="mt-2"><input type="hidden" name="id" value={r.id} /><input type="hidden" name="from" value="seeker" /><button name="to" value="cancelled" className="btn btn-line btn-sm">Cancel request</button></form>}
+      {r.status === "accepted" && <form action={decideRequest} className="mt-2 flex gap-2"><input type="hidden" name="id" value={r.id} /><input type="hidden" name="from" value="seeker" /><Btn name="to" value="completed" className="btn btn-ok btn-sm">Job is done</Btn><Btn name="to" value="cancelled" className="btn btn-line btn-sm">Cancel</Btn></form>}
+      {r.status === "pending" && <form action={decideRequest} className="mt-2"><input type="hidden" name="id" value={r.id} /><input type="hidden" name="from" value="seeker" /><Btn name="to" value="cancelled" className="btn btn-line btn-sm">Cancel request</Btn></form>}
       {r.status === "completed" && !reviewed.has(r.id) && <form action={leaveReview} className="mt-3 space-y-2 rounded-xl bg-soft p-3"><input type="hidden" name="id" value={r.id} /><p className="font-bold">How was it?</p><select name="rating" required defaultValue="" className="input"><option value="" disabled>Choose stars</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{"★".repeat(n)} {n}</option>)}</select><textarea name="comment" maxLength={500} rows={2} className="input" placeholder="What went well or not? (optional)" /><Submit className="btn btn-primary btn-sm">Post review</Submit></form>}
       {r.status === "completed" && reviewed.has(r.id) && <p className="mt-2 text-xs font-bold text-ok">You reviewed this job.</p>}</li>))}{!data?.length && <li className="card p-6 text-muted">No requests yet. <Link href="/local" className="font-bold underline">Find a professional</Link></li>}</ul></div>);
 }

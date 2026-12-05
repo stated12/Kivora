@@ -28,7 +28,7 @@ async function makeOrg(userId: string, kind: string, fd: FormData): Promise<stri
   return null;
 }
 export async function register(fd: FormData) {
-  const type = ["candidate", "employer", "agency"].includes(String(fd.get("type"))) ? String(fd.get("type")) : "candidate";
+  const type = ["candidate", "employer", "agency", "seeker", "provider"].includes(String(fd.get("type"))) ? String(fd.get("type")) : "candidate";
   const back = (e: string) => redirect(`/register?type=${type}&e=${encodeURIComponent(e)}`);
   if (!(await allow("register", 6, 3600))) back("Too many attempts. Please try again in a while.");
   const email = clean(fd.get("email"), 120).toLowerCase(), password = String(fd.get("password") || ""), name = clean(fd.get("name"), 80), phone = normPhone(clean(fd.get("phone"), 20));
@@ -42,9 +42,9 @@ export async function register(fd: FormData) {
   const uid = created.user.id;
   await db().from("profiles").upsert({ id: uid, email, full_name: name, phone, role: "candidate", country: isCountry(clean(fd.get("country_home"), 2).toUpperCase()) ? clean(fd.get("country_home"), 2).toUpperCase() : null }, { onConflict: "id" });
   await db().from("consents").insert({ user_id: uid, kind: "terms_privacy", granted: true, meta: { at_signup: true } });
-  if (type !== "candidate") { const e = await makeOrg(uid, type, fd); if (e) back(e); }
+  if (type === "employer" || type === "agency") { const e = await makeOrg(uid, type, fd); if (e) back(e); }
   const { error: se } = await (await authClient()).auth.signInWithPassword({ email, password });
-  redirect(se ? "/login" : type === "candidate" ? "/candidate/profile?welcome=1" : "/org?welcome=1");
+  redirect(se ? "/login" : type === "seeker" ? "/local" : type === "provider" ? "/local/join" : type === "candidate" ? "/candidate/profile?welcome=1" : "/org?welcome=1");
 }
 /** A signed-in person adds an employer or agency organisation to their account. */
 export async function createOrg(fd: FormData) {

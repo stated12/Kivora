@@ -176,6 +176,7 @@ export async function decideClaim(fd: FormData) {
 export async function adminProvider(fd: FormData) {
   const a = await requireAdmin(); const id = clean(fd.get("id"), 40), act = clean(fd.get("act"), 12), note = clean(fd.get("note"), 300) || null;
   const { data: p } = await db().from("ls_providers").select("id,user_id,display_name").eq("id", id).maybeSingle(); if (!p) bounce("/admin/local", "Provider not found.");
+  if (act === "pin_on" || act === "pin_off") { await db().from("ls_providers").update({ pin_rank: act === "pin_on" ? 10 : 0 }).eq("id", id); await audit(a.id, "ls_" + act, id); revalidatePath("/local"); revalidatePath("/local/search"); bounce("/admin/local", act === "pin_on" ? "Listing moved to the top of search results." : "Listing back in normal order.", true); }
   if (act === "badge_on" || act === "badge_off") { await db().from("ls_providers").update({ badge: act === "badge_on" ? "checked" : null }).eq("id", id); await audit(a.id, "ls_" + act, id); bounce("/admin/local", act === "badge_on" ? "Checked badge added (free)." : "Badge removed.", true); }
   if (!["active", "paused", "removed"].includes(act)) bounce("/admin/local", "Unknown action."); if (act === "removed" && !note) bounce("/admin/local", "Give a reason when removing a listing.");
   await db().from("ls_providers").update({ status: act, admin_note: note, updated_at: new Date().toISOString() }).eq("id", id); await audit(a.id, "ls_provider_" + act, id, { note });

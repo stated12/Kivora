@@ -1,0 +1,23 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { markLesson, submitQuiz } from "../../actions";
+import Flash from "@/components/Flash";
+export const metadata = { title: "Study", robots: { index: false } };
+export const dynamic = "force-dynamic";
+export default async function Page({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ e?: string; ok?: string }> }) {
+  const { slug } = await params; const sp = await searchParams; const me = await requireUser(`/learn/study/${slug}`);
+  const { data: c } = await db().from("le_courses").select("*").eq("slug", slug).eq("hosting", "kivora").maybeSingle(); if (!c || c.status !== "active") notFound();
+  const { data: en } = await db().from("le_enrolments").select("status").eq("user_id", me.id).eq("course_id", c.id).maybeSingle(); if (!en) return <div className="wrap py-10"><p className="notice notice-info">Enrol first from the <Link className="underline" href={`/learn/courses/${slug}`}>course page</Link>.</p></div>;
+  const [{ data: ls }, { data: done }, { data: qs }, { data: at }, { data: cr }] = await Promise.all([db().from("le_lessons").select("*").eq("course_id", c.id).order("sort"), db().from("le_progress").select("lesson_id").eq("user_id", me.id), db().from("le_questions").select("id,prompt,options").eq("course_id", c.id).order("sort").order("id"), db().from("le_attempts").select("score,passed,created_at").eq("user_id", me.id).eq("course_id", c.id).order("created_at", { ascending: false }).limit(3), db().from("le_credentials").select("code,status").eq("user_id", me.id).eq("course_id", c.id).eq("issuer_type", "provider").maybeSingle()]);
+  const d = new Set((done || []).map((x: any) => x.lesson_id)); const n = (ls || []).filter((l: any) => d.has(l.id)).length; const passed = (at || []).some((a: any) => a.passed);
+  return (<div className="wrap max-w-3xl py-8"><p className="text-sm"><Link href={`/learn/courses/${slug}`} className="underline">{c.title}</Link> · {c.provider_name}</p><h1 className="mt-1 text-2xl">{n} of {(ls || []).length} lessons done</h1><div className="mt-2"><Flash err={sp.e} ok={sp.ok} /></div>
+    {cr && <p className="notice notice-ok mt-3">Certificate issued ({cr.status}). <Link href="/learn/me" className="underline">See it in My learning</Link> · <Link className="underline" href={`/learn/verify/${cr.code}`}>Verification page</Link></p>}
+    {!(ls || []).length && <p className="notice notice-info mt-3">The provider has not added lessons yet.</p>}
+    <ol className="mt-4 space-y-3">{(ls || []).map((l: any, i: number) => <li key={l.id} className="card p-4"><p className="font-extrabold">{i + 1}. {l.title}{l.minutes ? <span className="ml-2 text-xs font-semibold text-muted">{l.minutes} min</span> : null}</p>{l.body && <p className="mt-2 whitespace-pre-line text-sm">{l.body}</p>}{l.link_url && <p className="mt-2 text-sm"><a href={l.link_url} target="_blank" rel="noopener noreferrer nofollow" className="font-bold text-brand-dark underline">Open learning material</a></p>}
+      {d.has(l.id) ? <p className="mt-2 text-sm font-bold text-ok">Done</p> : <form action={markLesson} className="mt-2"><input type="hidden" name="course" value={c.id} /><input type="hidden" name="lesson" value={l.id} /><input type="hidden" name="slug" value={slug} /><button className="btn btn-line btn-sm">Mark as done</button></form>}</li>)}</ol>
+    {(qs || []).length > 0 && <section className="card mt-6 p-4"><h2 className="text-xl">Quiz (pass mark {c.pass_score}%)</h2>{passed && <p className="mt-1 text-sm font-bold text-ok">You have passed this quiz.</p>}{(at || []).length > 0 && <p className="mt-1 text-xs text-muted">Recent scores: {(at || []).map((a: any) => a.score + "%").join(", ")}</p>}
+      <form action={submitQuiz} className="mt-3 space-y-4"><input type="hidden" name="course" value={c.id} /><input type="hidden" name="slug" value={slug} />{(qs || []).map((q: any, i: number) => <fieldset key={q.id}><legend className="text-sm font-bold">{i + 1}. {q.prompt}</legend>{(q.options as string[]).map((o, k) => <label key={k} className="mt-1 flex gap-2 text-sm"><input type="radio" name={`a${i}`} value={k} required />{o}</label>)}</fieldset>)}<button className="btn btn-primary">Submit answers</button></form></section>}
+    <p className="mt-6 text-xs text-muted">Your certificate is issued by {c.provider_name} through Kivora only after every lesson is marked done{(qs || []).length ? " and the quiz is passed" : ""}. It is a completion record, not a government or accredited qualification.</p></div>);
+}

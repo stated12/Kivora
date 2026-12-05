@@ -1,0 +1,22 @@
+import Link from "next/link";
+import { db } from "@/lib/db";
+import { requireOrg } from "@/lib/session";
+import { inviteTalent } from "../../learn/actions";
+import { safeTerm } from "@/lib/learn";
+import Flash from "@/components/Flash";
+import Submit from "@/components/Pending";
+export const metadata = { title: "Find skilled talent", robots: { index: false } };
+export const dynamic = "force-dynamic";
+/** Only people who switched on "Open to opportunities". No phone or email is ever shown here; invitations go through Kivora. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ skill?: string; city?: string; e?: string; ok?: string }> }) {
+  const sp = await searchParams; const { org } = await requireOrg("/org/talent"); const sk = safeTerm(sp.skill || "");
+  let ids: string[] | null = null; if (sk) { const { data } = await db().from("le_user_skills").select("user_id").ilike("skill", `%${sk}%`).limit(300); ids = [...new Set<string>((data || []).map((x: any) => x.user_id as string))]; }
+  let q = db().from("le_profiles").select("user_id,headline,city,goal_role,show_name,show_skills,show_credentials,work_mode").eq("open_to_work", true).limit(40); if (ids) q = ids.length ? q.in("user_id", ids) : q.eq("user_id", "00000000-0000-0000-0000-000000000000"); const c = safeTerm(sp.city || ""); if (c) q = q.ilike("city", `%${c}%`);
+  const { data: ps } = await q; const uids = (ps || []).map((p: any) => p.user_id);
+  const [{ data: sks }, { data: names }, { data: crs }, { data: jobs }] = await Promise.all([uids.length ? db().from("le_user_skills").select("user_id,skill,evidence").in("user_id", uids) : { data: [] }, uids.length ? db().from("profiles").select("id,full_name").in("id", uids) : { data: [] }, uids.length ? db().from("le_credentials").select("user_id,title,issuer_name,verification").in("user_id", uids).eq("public", true).eq("status", "valid") : { data: [] }, db().from("jobs").select("id,title").eq("org_id", org.id).eq("status", "published").limit(30)]);
+  return (<div className="wrap max-w-3xl py-8"><h1 className="text-3xl">Find skilled talent</h1><p className="mt-1 text-muted">Shows only people who chose to be discoverable, and only what they allowed. You cannot see contact details. Send an invitation; they decide whether to apply. You remain responsible for hiring decisions. Never promise a job in return for a course.</p><div className="mt-2"><Flash err={sp.e} ok={sp.ok} /></div>
+    <form className="card mt-3 flex flex-wrap gap-2 p-3"><input name="skill" defaultValue={sp.skill} placeholder="Skill, for example electrician" className="input min-w-0 grow" /><input name="city" defaultValue={sp.city} placeholder="City" className="input max-w-[10rem]" /><button className="btn btn-primary">Search</button></form>
+    <ul className="mt-4 space-y-3">{(ps || []).map((p: any, i: number) => { const mine = (sks || []).filter((s: any) => s.user_id === p.user_id); const cr = (crs || []).filter((x: any) => x.user_id === p.user_id); return (<li key={p.user_id} className="card p-4 text-sm"><p className="font-extrabold">{p.show_name ? (names || []).find((n: any) => n.id === p.user_id)?.full_name || "Learner" : `Candidate ${i + 1}`}{p.headline ? ` · ${p.headline}` : ""}</p><p className="text-xs text-muted">{[p.city, p.work_mode, p.goal_role && `Looking for: ${p.goal_role}`].filter(Boolean).join(" · ")}</p>
+      {p.show_skills && mine.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{mine.map((s: any) => <span key={s.skill} className="chip text-xs">{s.skill} · {s.evidence}</span>)}</p>}{p.show_credentials && cr.length > 0 && <p className="mt-1 text-xs">Credentials: {cr.map((x: any) => `${x.title} (${x.issuer_name})`).join("; ")}</p>}
+      <form action={inviteTalent} className="mt-2 space-y-2"><input type="hidden" name="to" value={p.user_id} /><textarea name="message" required minLength={10} maxLength={400} rows={2} placeholder="Short message about the role" className="input" />{(jobs || []).length > 0 && <select name="job" className="input max-w-xs"><option value="">No specific job</option>{(jobs || []).map((j: any) => <option key={j.id} value={j.id}>{j.title}</option>)}</select>}<Submit className="btn btn-line btn-sm" pending="Sending...">Invite to apply</Submit></form></li>); })}{!(ps || []).length && <li className="card p-5 text-sm text-muted">No discoverable candidates match yet. People appear only after they opt in. <Link href="/learn" className="underline">How Learn &amp; Earn works</Link></li>}</ul></div>);
+}

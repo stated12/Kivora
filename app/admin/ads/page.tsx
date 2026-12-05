@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import Btn from "@/components/Btn";
 import { getSetting } from "@/lib/jobs";
 import { rupees, dayFmt, dateFmt } from "@/lib/format";
 import { campaignLabel, adImageUrl } from "@/lib/ads";
@@ -14,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
     db().from("campaigns").select("id,name,status,placement_id,start_date,end_date,tz,amount_paise,advertiser:kv_advertisers(business_name)").neq("status", "pending_approval").order("created_at", { ascending: false }).limit(60),
     db().from("ad_placements").select("*").order("sort"), db().from("advertisers").select("*").order("created_at", { ascending: false }).limit(60)]);
   const ids = (all || []).map((c: any) => c.id); const { data: st } = ids.length ? await db().rpc("ad_stats", { p_ids: ids }) : { data: [] }; const sm: Record<string, any> = {}; (st || []).forEach((s: any) => (sm[s.campaign_id] = s));
-  const act = (id: string, a: string, t: string, cls = "btn btn-line btn-sm") => <button name="act" value={a} className={cls}>{t}</button>;
+  const act = (id: string, a: string, t: string, cls = "btn btn-line btn-sm") => <Btn name="act" value={a} className={cls}>{t}</Btn>;
   return (<div><h1 className="text-3xl">Kivora Promote</h1><Flash err={sp.e} ok={sp.ok} />
     <h2 className="mt-4 text-2xl">Review queue ({queue?.length || 0})</h2>{queue?.length ? <div className="mt-2 space-y-3">{queue.map((c: any) => <form key={c.id} action={reviewCampaign} className="card p-4"><input type="hidden" name="id" value={c.id} /><div className="flex flex-col gap-3 sm:flex-row">{c.creative_path && /* eslint-disable-next-line @next/next/no-img-element */ <img src={adImageUrl(c.creative_path)!} alt="" className="h-28 w-full rounded-xl object-cover sm:w-44" />}<div className="min-w-0 text-sm"><p className="text-[11px] font-extrabold uppercase text-muted">Sponsored · {c.advertiser?.business_name} · {c.advertiser?.country}{c.advertiser?.verified ? " · verified" : ""}</p><p className="text-lg font-bold">{c.headline}</p>{c.body && <p>{c.body}</p>}<p className="mt-1">Button: {c.cta_label} · <a href={c.dest_url} target="_blank" rel="noopener noreferrer nofollow" className="break-all underline">{c.dest_url}</a></p><p className="text-xs text-muted">{c.placement_id} · {dayFmt(c.start_date)} to {dayFmt(c.end_date)} ({c.tz}) · {rupees(c.amount_paise)} paid · targeting {JSON.stringify(c.targeting)}</p>{c.description && <p className="mt-1 text-xs">Advertiser note: {c.description}</p>}</div></div>
       <div className="mt-3 flex flex-wrap items-end gap-2"><div className="grow"><label className="label">Reason (required to reject or ask for changes)</label><input name="note" maxLength={300} className="input" /></div>{act(c.id, "approve", "Approve", "btn btn-ok btn-sm")}{act(c.id, "changes", "Request changes")}{act(c.id, "reject", "Reject")}</div></form>)}</div> : <p className="mt-2 text-sm text-muted">Nothing waiting.</p>}
