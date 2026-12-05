@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { lsCategories, icon, FREE_POINTS } from "@/lib/local";
+import { lsCategories, icon, FREE_POINTS, attachPhotos } from "@/lib/local";
 import { COUNTRIES, countryName } from "@/lib/world";
 import ProviderCard from "@/components/ProviderCard";
 import Sponsored from "@/components/Sponsored";
@@ -8,7 +8,7 @@ import Art from "@/components/Art";
 export const metadata = { title: "Local Services: find trusted electricians, plumbers, tutors and more, free", description: "Find independent service professionals near you and send a booking request. Free for customers and for providers. No fees, no commission." };
 export const dynamic = "force-dynamic";
 export default async function Page() {
-  const [cats, cc, cities, top] = await Promise.all([lsCategories(), db().rpc("ls_category_counts", { p_country: null }).then((r: any) => r.data || [], () => []), db().rpc("ls_city_counts", { p_country: null }).then((r: any) => r.data || [], () => []), db().rpc("ls_search", { p_country: null, p_city: null, p_cat: null, p_q: null, p_sort: "best", p_limit: 6, p_offset: 0 }).then((r: any) => r.data || [], () => [])]);
+  const [cats, cc, cities, top] = await Promise.all([lsCategories(), db().rpc("ls_category_counts", { p_country: null }).then((r: any) => r.data || [], () => []), db().rpc("ls_city_counts", { p_country: null }).then((r: any) => r.data || [], () => []), db().rpc("ls_search", { p_country: null, p_city: null, p_cat: null, p_q: null, p_sort: "best", p_limit: 6, p_offset: 0 }).then((r: any) => attachPhotos(r.data || []), () => [])]);
   const n = new Map<string, number>((cc as any[]).map((x) => [x.slug, Number(x.n)])); const names = new Map(cats.map((c) => [c.slug, c.name])); const total = [...n.values()].reduce((a, b) => a + b, 0);
   const steps: [string, string][] = [["Search", "Pick a service and your city. Browse profiles, experience and reviews. No account needed."], ["Send a request", "Describe the job and when you need it. It is free and takes a minute."], ["Get connected", "When the professional accepts, you see each other's phone numbers. You agree price and time directly."]];
   return (<>

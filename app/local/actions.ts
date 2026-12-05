@@ -18,9 +18,16 @@ export async function saveProvider(fd: FormData) {
   const { data: c } = await db().from("ls_categories").select("slug").eq("slug", cat).eq("enabled", true).maybeSingle(); if (!c) back("Choose a service category.");
   const row = { display_name: name, category_slug: cat, headline, about: cleanLong(fd.get("about"), 1500) || null, city, state: clean(fd.get("state"), 60) || null, country, radius_km: Math.min(500, Math.max(1, Math.round(num(fd.get("radius_km")) || 10))), years_exp: (() => { const y = num(fd.get("years_exp")); return y == null ? null : Math.min(70, Math.max(0, Math.round(y))); })(), languages: list(fd.get("languages"), 8), phone, rate_note: clean(fd.get("rate_note"), 120) || null, updated_at: new Date().toISOString() };
   const { data: ex } = await db().from("ls_providers").select("id,status").eq("user_id", p.id).maybeSingle();
+  let pid: string | null = ex?.id || null; let photoMsg = "";
   if (ex) { if (ex.status === "removed") back("This listing was removed by an administrator. Contact support."); const { error } = await db().from("ls_providers").update(row).eq("id", ex.id); if (error) back("Could not save. Please try again."); }
-  else { const { error } = await db().from("ls_providers").insert({ ...row, user_id: p.id, slug: `${slugify(name + " " + city) || "provider"}-${randomSuffix()}` }); if (error) back(/does not exist|schema cache/i.test(error.message) ? "The database has not been updated for Local Services yet. The site owner must run the latest SQL." : "Could not create the listing. Please try again."); await audit(p.id, "ls_provider_created", p.id, { cat }); }
-  revalidatePath("/local"); redirect("/local/dashboard?ok=" + encodeURIComponent(ex ? "Listing saved." : "You are listed. It is free and stays free."));
+  else { const ins = await db().from("ls_providers").insert({ ...row, user_id: p.id, slug: `${slugify(name + " " + city) || "provider"}-${randomSuffix()}` }).select("id").single(); pid = ins.data?.id || null; const error = ins.error; if (error) back(/does not exist|schema cache/i.test(error.message) ? "The database has not been updated for Local Services yet. The site owner must run the latest SQL." : "Could not create the listing. Please try again."); await audit(p.id, "ls_provider_created", p.id, { cat }); }
+  if (pid) {
+    if (fd.get("remove_photo") === "on") await db().from("ls_providers").update({ photo_path: null }).eq("id", pid);
+    const up = await uploadAdImage(fd.get("photo"), pid, "kv-portfolio");
+    if (up.error) photoMsg = " Photo not saved: " + up.error;
+    else if (up.path) { const { error: pe } = await db().from("ls_providers").update({ photo_path: up.path }).eq("id", pid); if (pe) photoMsg = /photo_path|schema cache/i.test(pe.message) ? " Photo not saved: the site owner must run SQL 17 once." : " Photo could not be saved."; }
+  }
+  revalidatePath("/local"); redirect("/local/dashboard?ok=" + encodeURIComponent((ex ? "Listing saved." : "You are listed. It is free and stays free.") + photoMsg));
 }
 export async function setListing(fd: FormData) {
   const p = await requireUser("/local/dashboard"); const to = clean(fd.get("to"), 10) === "paused" ? "paused" : "active"; await db().from("ls_providers").update({ status: to, updated_at: new Date().toISOString() }).eq("user_id", p.id).in("status", ["active", "paused"]); revalidatePath("/local"); go("/local/dashboard", to === "paused" ? "Listing paused. Nobody can find or contact you until you turn it back on." : "Listing is live.", true);

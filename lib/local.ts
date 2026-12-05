@@ -10,3 +10,9 @@ export const FREE_POINTS = ["No registration fee", "No listing fee", "No subscri
 export const lsAd = (slug?: string | null) => (slug ? `ls:${slug}` : null);
 import { supabaseUrl } from "./env";
 export const portfolioUrl = (path: string | null | undefined) => (path ? `/api/img/kv-portfolio/${path}` : null);
+
+/** Adds photo_path to provider rows. Done as a separate query so pages keep working even before SQL 17 has been run. */
+export async function attachPhotos<T extends { id: string }>(rows: T[]): Promise<(T & { photo_path?: string | null })[]> {
+  if (!rows.length) return rows;
+  try { const { data, error } = await db().from("ls_providers").select("id,photo_path").in("id", rows.map((r) => r.id)); if (error) return rows; const m = new Map((data || []).map((x: any) => [x.id, x.photo_path])); return rows.map((r) => ({ ...r, photo_path: (m.get(r.id) as string | null) || null })); } catch { return rows; }
+}

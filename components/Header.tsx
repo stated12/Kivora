@@ -1,13 +1,14 @@
 import Link from "next/link";
 import Logo from "./Logo";
 import Bell from "./Bell";
+import MenuClose from "./MenuClose";
 import { getProfile, myOrgs, myAdvertiser } from "@/lib/session";
 import { logout } from "@/app/actions";
 export default async function Header() {
   const p = await getProfile(); const orgs = p ? await myOrgs(p.id).catch(() => []) : []; const isAdv = p ? !!(await myAdvertiser(p.id).catch(() => null)) : false;
   const nav: [string, string][] = [["/jobs", "Find jobs"], ["/learn", "Learn & Earn"], ["/local", "Local services"], ["/press", "Newsroom"], ["/hire", "For employers"], ["/agencies", "For agencies"], ["/pricing", "Pricing"], ["/safety", "Safety"]];
   return (<header className="sticky top-0 z-50 border-b border-line bg-white/95 backdrop-blur">
-    <div className="wrap flex h-16 items-center gap-3"><Link href="/" aria-label="Kivora home" className="shrink-0"><Logo /></Link>
+    <MenuClose /><div className="wrap flex h-16 items-center gap-3"><Link href="/" aria-label="Kivora home" className="shrink-0"><Logo /></Link>
       <nav className="ml-6 hidden items-center gap-6 text-sm font-bold xl:flex">{nav.map(([h, l]) => <Link key={h} href={h} className="hover:text-brand-dark">{l}</Link>)}</nav>
       <div className="ml-auto flex shrink-0 items-center gap-1">{p && <Bell userId={p.id} />}
         {p ? (<details className="relative"><summary className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-navy text-sm font-extrabold text-white" aria-label="Account menu">{(p.full_name || p.email || "K").slice(0, 1).toUpperCase()}</summary>

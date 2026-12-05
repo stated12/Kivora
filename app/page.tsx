@@ -6,7 +6,7 @@ import Sponsored from "@/components/Sponsored";
 import Art from "@/components/Art";
 import { searchJobs, browseStats } from "@/lib/jobs";
 import { searchCourses } from "@/lib/learn";
-import { lsCategories, icon } from "@/lib/local";
+import { lsCategories, icon, attachPhotos } from "@/lib/local";
 import { catLabel } from "@/lib/press";
 import { dayFmt } from "@/lib/format";
 import { ARTICLES } from "@/lib/articles";
@@ -19,7 +19,7 @@ export default async function Home() {
   const [lsCats, lsTotal, pros, news, jobs, stats, courses] = await Promise.all([
     lsCategories(),
     safe(db().from("ls_providers").select("id", { count: "exact", head: true }).eq("status", "active").then((r: any) => r.count || 0), 0),
-    safe(db().rpc("ls_search", { p_country: null, p_city: null, p_cat: null, p_q: null, p_sort: "best", p_limit: 6, p_offset: 0 }).then((r: any) => (r.data || []) as any[]), [] as any[]),
+    safe(db().rpc("ls_search", { p_country: null, p_city: null, p_cat: null, p_q: null, p_sort: "best", p_limit: 6, p_offset: 0 }).then((r: any) => attachPhotos((r.data || []) as any[])), [] as any[]),
     safe(db().from("press_releases").select("slug,title,summary,org_name,category,published_at").eq("status", "approved").gt("expires_at", now).gt("homepage_until", now).order("published_at", { ascending: false }).limit(3).then((r: any) => (r.data || []) as any[]), [] as any[]),
     safe(searchJobs({}).then((r) => r.jobs.slice(0, 6)), [] as any[]),
     safe(browseStats(), null as any),
