@@ -41,10 +41,11 @@ export async function markLesson(fd: FormData) {
 export async function submitQuiz(fd: FormData) {
   const me = await requireUser("/learn"); const cid = clean(fd.get("course"), 40), slug = clean(fd.get("slug"), 80); if (!uuid(cid)) go("/learn/courses", "Not found.");
   const { data: en } = await db().from("le_enrolments").select("id").eq("user_id", me.id).eq("course_id", cid).maybeSingle(); if (!en) go(`/learn/courses/${slug}`, "Enrol first.");
+  const { data: lsn } = await db().from("le_lessons").select("id").eq("course_id", cid); const { data: dn } = await db().from("le_progress").select("lesson_id").eq("user_id", me.id).in("lesson_id", (lsn || []).map((x: any) => x.id)); if ((lsn || []).length && (dn || []).length < (lsn || []).length) go(`/learn/study/${slug}`, "Mark every lesson as done to unlock the quiz.");
   const { data: qs } = await db().from("le_questions").select("id").eq("course_id", cid).order("sort").order("id"); const answers = (qs || []).map((_: any, i: number) => { const v = num(fd.get(`a${i}`)); return v == null ? -1 : Math.round(v); });
   const { data } = await db().rpc("le_grade", { p_user: me.id, p_course: cid, p_answers: answers }); if (!data?.ok) go(`/learn/study/${slug}`, data?.error === "too_many" ? "Too many attempts this hour. Try again later." : "Could not grade the quiz.");
   const issued = data.passed ? await tryIssue(me.id, cid, slug) : false;
-  go(`/learn/study/${slug}`, data.passed ? `Quiz passed with ${data.score}%.${issued ? " Your certificate is in My learning." : " Finish the remaining lessons to receive your certificate."}` : `You scored ${data.score}%. Review the lessons and try again.`, !!data.passed);
+  go(data.passed ? `/learn/study/${slug}` : `/learn/quiz/${slug}`, data.passed ? `Quiz passed with ${data.score}%.${issued ? " Your certificate is in My learning." : " Finish the remaining lessons to receive your certificate."}` : `You scored ${data.score}%. Review the lessons and try again.`, !!data.passed);
 }
 export async function saveLearnerProfile(fd: FormData) {
   const me = await requireUser("/learn/me/profile"); const back = (m: string, ok = false): never => go("/learn/me/profile", m, ok);
@@ -146,3 +147,12 @@ export async function inviteTalent(fd: FormData) {
   const jid = clean(fd.get("job"), 40); await db().from("le_invites").insert({ org_id: orgs[0].id, from_user: me.id, to_user: to, job_id: uuid(jid) ? jid : null, message: msg }); await notify(to, { title: `${orgs[0].name} invited you to apply`, body: msg, href: "/learn/me", email: true }); go("/org/talent", "Invitation sent. Their contact details stay private unless they choose to share them.", true);
 }
 export async function respondInvite(fd: FormData) { const me = await requireUser("/learn/me"); await db().from("le_invites").update({ status: clean(fd.get("to"), 10) === "declined" ? "declined" : "seen" }).eq("id", clean(fd.get("id"), 40)).eq("to_user", me.id); go("/learn/me", "Updated.", true); }
+
+export async function setCertName(fd: FormData) {
+  const me = await requireUser("/learn/me"); const code = clean(fd.get("code"), 20).toUpperCase(), name = clean(fd.get("name"), 80).replace(/\s+/g, " "); const back = (m: string, ok = false): never => go(`/learn/certificate/${code}`, m, ok);
+  if (name.length < 2 || /@|https?:/i.test(name)) back("Enter your full name, for example Asha Patel.");
+  const { data: c } = await db().from("le_credentials").select("id,learner_name,user_id").eq("code", code).maybeSingle(); if (!c || c.user_id !== me.id) go("/learn/me", "Not found.");
+  await db().from("le_credentials").update({ learner_name: name, updated_at: new Date().toISOString() }).eq("id", c!.id).eq("user_id", me.id);
+  await db().from("profiles").update({ full_name: name }).eq("id", me.id).or("full_name.is.null,full_name.eq.");
+  await lAudit(me.id, "cert_name_set", c!.id, { from: c!.learner_name, to: name }); back("Name saved on your certificate.", true);
+}
