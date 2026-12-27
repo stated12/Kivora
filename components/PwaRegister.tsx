@@ -6,6 +6,7 @@ export default function PwaRegister() {
   useEffect(() => {
     if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone === true; if (standalone) return;
+    const early = (e: Event) => { e.preventDefault(); (window as any).__kvInstall = e; window.dispatchEvent(new Event("kv-install-ready")); }; window.addEventListener("beforeinstallprompt", early);
     let hidden = false; try { const t = Number(localStorage.getItem(KEY) || 0); hidden = Date.now() - t < 14 * 864e5; } catch { /* storage blocked */ }
     if (hidden) return;
     const onPrompt = (e: Event) => { e.preventDefault(); setEvt(e); setTimeout(() => setShow(true), 8000); };

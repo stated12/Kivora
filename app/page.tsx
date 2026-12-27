@@ -1,6 +1,7 @@
 import Link from "next/link";
 import JobCard from "@/components/JobCard";
 import ProviderCard from "@/components/ProviderCard";
+import InstallApp from "@/components/InstallApp";
 import LearnBrand from "@/components/LearnBrand";
 import Sponsored from "@/components/Sponsored";
 import Art from "@/components/Art";
@@ -39,6 +40,8 @@ export default async function Home() {
         <form action="/local/search" className="rounded-2xl bg-white p-4 text-ink"><p className="font-display text-lg font-bold">🛠️ Find a local professional</p><div className="mt-3 grid gap-2"><label className="sr-only" htmlFor="sq">Service</label><input id="sq" name="q" placeholder="Electrician, plumber, tutor…" className="input" /><label className="sr-only" htmlFor="sc">City</label><input id="sc" name="city" placeholder="Your city or area" className="input" /><button className="btn btn-dark">Find professionals</button></div></form></div>
       <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold"><Link href="/register?type=candidate" className="underline">Create a free profile</Link><Link href="/local/join" className="underline">List your service free</Link><Link href="/hire" className="underline">I am hiring</Link></div></div></section>
     <section className="border-b border-line bg-white"><div className="wrap grid grid-cols-2 gap-3 py-4 md:grid-cols-4">{tiles.map(([e, t, h, s]) => <Link key={t} href={h} className="flex items-center gap-3 rounded-xl p-2 hover:bg-soft"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-soft text-2xl" aria-hidden>{e}</span><span><span className="block font-extrabold leading-tight">{t}</span><span className="text-xs font-bold text-muted">{s}</span></span></Link>)}</div></section>
+
+    <InstallApp />
 
     <section className="wrap py-12"><div className="flex items-end justify-between gap-3"><div><p className="kicker">Kivora Local Services</p><h2 className="mt-1 text-3xl">Trusted professionals near you</h2></div><Link href="/local/search" className="text-sm font-extrabold underline">See all{lsTotal > 0 ? ` ${lsTotal}` : ""}</Link></div>
       <div className="mt-4 flex gap-2 overflow-x-auto pb-1">{lsCats.slice(0, 14).map((c) => <Link key={c.slug} href={`/local/search?cat=${c.slug}`} className="chip shrink-0 !px-3 !py-1.5 text-sm hover:bg-brand hover:text-white">{icon(c.slug)} {c.name}</Link>)}</div>
