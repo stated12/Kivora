@@ -154,7 +154,7 @@ export async function setAdvertiserStatus(fd: FormData) {
 /** Verify or reject many organisations at once. Organisations with a fraud flag, imported (unclaimed) ones, and ones already in that state are skipped on purpose: those need individual review. */
 export async function bulkOrgs(fd: FormData) {
   const a = await requireAdmin(); const act = clean(fd.get("act"), 10), note = clean(fd.get("note"), 300) || null; const ids = Array.from(new Set(fd.getAll("ids").map((x) => clean(x as string, 40)).filter(Boolean))).slice(0, 200);
-  if (!ids.length) bounce("/admin/orgs", "Tick at least one organisation first."); if (!["verify", "reject"].includes(act)) bounce("/admin/orgs", "Unknown action."); if (act === "reject" && !note) bounce("/admin/orgs", "Give a reason when rejecting.");
+  if (!ids.length) bounce("/admin/orgs", "Tick at least one organisation first. Only registered organisations can be ticked."); if (!["verify", "reject"].includes(act)) bounce("/admin/orgs", "Unknown action."); if (act === "reject" && !note) bounce("/admin/orgs", "Give a reason when rejecting.");
   const { data: orgs } = await db().from("organisations").select("id,verification_status,claimed").in("id", ids); const { data: fr } = await db().from("fraud_signals").select("org_id").in("org_id", ids); const flagged = new Set((fr || []).map((f: any) => f.org_id));
   const target = (orgs || []).filter((o: any) => o.claimed !== false && !flagged.has(o.id) && o.verification_status !== (act === "verify" ? "verified" : "rejected")); const skipped = ids.length - target.length;
   if (!target.length) bounce("/admin/orgs", `Nothing changed: ${skipped} skipped (already in that state, flagged, or imported).`);

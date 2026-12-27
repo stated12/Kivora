@@ -8,3 +8,7 @@ self.addEventListener("fetch", (e) => {
   if (r.mode === "navigate") { e.respondWith(fetch(r).catch(() => caches.match(OFFLINE).then((x) => x || new Response("You are offline.", { status: 503, headers: { "Content-Type": "text/plain" } })))); return; }
   if (isStatic(u)) { e.respondWith(caches.open(STATIC).then((c) => c.match(r).then((hit) => { const net = fetch(r).then((res) => { if (res.ok) c.put(r, res.clone()); return res; }).catch(() => hit); return hit || net; }))); }
 });
+
+/* Push notifications. The server sends {title, body, href}; tapping opens that page. */
+self.addEventListener("push", (e) => { let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) {} e.waitUntil(self.registration.showNotification(d.title || "Kivora", { body: d.body || "", icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { href: d.href || "/notifications" }, tag: "kivora" })); });
+self.addEventListener("notificationclick", (e) => { e.notification.close(); const href = (e.notification.data && e.notification.data.href) || "/notifications"; e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => { for (const c of cs) { if ("focus" in c) { c.navigate(href).catch(() => {}); return c.focus(); } } return self.clients.openWindow(href); })); });
